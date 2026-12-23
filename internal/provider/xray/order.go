@@ -59,7 +59,7 @@ func xrayFieldOrder(object map[string]any) []string {
 	case hasXrayKeys(object, "clients", "decryption"):
 		order = []string{"clients", "flow", "decryption", "fallbacks"}
 	case hasXrayKeys(object, "id", "flow"):
-		order = []string{"id", "level", "email", "encryption", "flow"}
+		order = []string{"address", "port", "id", "level", "email", "encryption", "flow"}
 	case hasXrayKeys(object, "address", "port", "users"):
 		order = []string{"address", "port", "users"}
 	case hasXrayKeys(object, "protocol", "settings", "tag"):

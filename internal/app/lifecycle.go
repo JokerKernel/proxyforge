@@ -75,10 +75,10 @@ func (a *App) Install(ctx context.Context, core string, opts install.Options) er
 		return fmt.Errorf("渲染能力检测客户端: %w", err)
 	}
 	if err := validateTemporary(ctx, p, a.Runner, serverConfig); err != nil {
-		return fmt.Errorf("版本 %s 不支持服务端 REALITY/Vision 配置: %w", version, err)
+		return fmt.Errorf("版本 %s 的服务端 REALITY/Vision 测试配置校验失败: %w", version, err)
 	}
 	if err := validateTemporary(ctx, p, a.Runner, clientConfig); err != nil {
-		return fmt.Errorf("版本 %s 不支持客户端 REALITY/Vision 配置: %w", version, err)
+		return fmt.Errorf("版本 %s 的客户端 REALITY/Vision 测试配置校验失败: %w", version, err)
 	}
 	if _, err := a.Runner.Run(ctx, "systemctl", "cat", p.ServiceName()); err != nil {
 		return fmt.Errorf("未找到 systemd unit %s: %w", p.ServiceName(), err)

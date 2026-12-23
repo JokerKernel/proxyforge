@@ -195,11 +195,8 @@ func (*Provider) PatchLinks(config []byte, old, next domain.NodeSpec) ([]byte, e
 			}
 		}
 		outbounds = append(outbounds, map[string]any{
-			"protocol": "vless",
-			"settings": map[string]any{"vnext": []any{map[string]any{
-				"address": peer.Server, "port": peer.Port,
-				"users": []any{map[string]any{"id": peer.UUID, "encryption": "none", "flow": domain.VisionFlow}},
-			}}},
+			"protocol":       "vless",
+			"settings":       newVlessOutboundSettings(peer.Server, peer.Port, peer.UUID),
 			"tag":            tag,
 			"streamSettings": streamSettings,
 		})

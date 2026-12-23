@@ -208,7 +208,7 @@ func TestClientFollowsOfficialFieldOrder(t *testing.T) {
 
 	proxy := xrayConfigSection(t, config, `"protocol": "vless"`, `"protocol": "blackhole"`)
 	assertFieldsInOrder(t, proxy, `"protocol"`, `"settings"`, `"tag": "proxy"`, `"streamSettings"`)
-	assertFieldsInOrder(t, proxy, `"vnext"`, `"address"`, `"port": 443`, `"users"`, `"id"`, `"encryption"`, `"flow"`)
+	assertFieldsInOrder(t, proxy, `"address"`, `"port": 443`, `"id"`, `"encryption"`, `"flow"`)
 	assertFieldsInOrder(t, proxy, `"network": "raw"`, `"security": "reality"`, `"realitySettings"`)
 	assertFieldsInOrder(t, proxy, `"serverName"`, `"fingerprint"`, `"password"`, `"shortId"`, `"spiderX"`)
 }

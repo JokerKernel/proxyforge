@@ -32,9 +32,8 @@ func TestRenderAndRemoveManagedLinks(t *testing.T) {
 	if len(clients) != 3 {
 		t.Fatalf("clients=%#v", clients)
 	}
-	if !xrayHasTaggedOutbound(root, "la-out") {
-		t.Fatalf("missing relay outbound: %s", b)
-	}
+	outbound := xrayTaggedObject(root["outbounds"].([]any), "la-out")
+	assertRelaySettings(t, outbound, n.RelayLinks[0].Upstream)
 	if !xrayHasRelayRule(root, "la", "la-out") {
 		t.Fatalf("missing relay rule: %s", b)
 	}
@@ -98,6 +97,7 @@ func TestRenderTLSLandingAndRelay(t *testing.T) {
 		t.Fatalf("invalid TLS landing settings: %#v", stream)
 	}
 	outbound := xrayTaggedObject(root["outbounds"].([]any), xrayRelayOutboundTag("tls-upstream"))
+	assertRelaySettings(t, outbound, n.RelayLinks[0].Upstream)
 	outboundStream := outbound["streamSettings"].(map[string]any)
 	outboundTLS := outboundStream["tlsSettings"].(map[string]any)
 	if outboundStream["security"] != "tls" || outboundStream["realitySettings"] != nil || outboundTLS["allowInsecure"] != false || outboundTLS["pinnedPeerCertSha256"] != strings.Repeat("a", 64) {
@@ -145,4 +145,13 @@ func xrayHasRelayRule(root map[string]any, user, outbound string) bool {
 		}
 	}
 	return false
+}
+
+func assertRelaySettings(t *testing.T, outbound map[string]any, peer domain.LandingPeer) {
+	t.Helper()
+	settings, ok := outbound["settings"].(map[string]any)
+	if !ok || len(settings) != 5 || settings["address"] != peer.Server || settings["port"] != float64(peer.Port) ||
+		settings["id"] != peer.UUID || settings["encryption"] != "none" || settings["flow"] != domain.VisionFlow {
+		t.Fatalf("invalid VLESS relay settings: %#v", outbound)
+	}
 }
