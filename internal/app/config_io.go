@@ -12,11 +12,16 @@ import (
 	"syscall"
 	"time"
 
+	"proxyforge/internal/domain"
 	"proxyforge/internal/provider"
 	"proxyforge/internal/system"
 )
 
 func (a *App) applyServerSetting(ctx context.Context, p provider.CoreProvider, core, setting string, oldConfig, patched []byte) (bool, error) {
+	return a.applyServerSettingWithState(ctx, p, core, setting, oldConfig, patched, nil)
+}
+
+func (a *App) applyServerSettingWithState(ctx context.Context, p provider.CoreProvider, core, setting string, oldConfig, patched []byte, next *domain.NodeSpec) (bool, error) {
 	configPath := a.Layout.Resolve(p.ConfigPath())
 	metadata, err := readMetadata(configPath, true)
 	if err != nil {
@@ -30,7 +35,8 @@ func (a *App) applyServerSetting(ctx context.Context, p provider.CoreProvider, c
 	}
 	managedState := hasState && oldState.ConfigSHA256 != "" && oldState.ConfigSHA256 == system.SHA256(oldConfig)
 
-	if hasState && oldState.HasActiveAccessPolicy() {
+	// Fallback changes supply the new node and leave all access routes untouched.
+	if next == nil && hasState && oldState.HasActiveAccessPolicy() {
 		if policyProvider, ok := p.(provider.AccessPolicyProvider); ok {
 			patched, err = policyProvider.PatchAccessPolicy(patched, oldState, oldState)
 			if err != nil {
@@ -94,9 +100,16 @@ func (a *App) applyServerSetting(ctx context.Context, p provider.CoreProvider, c
 			return false, rollback(err)
 		}
 	}
-	if managedState {
+	if managedState || next != nil {
 		updatedState := oldState
-		updatedState.ConfigSHA256 = system.SHA256(patched)
+		if next != nil {
+			updatedState = *next
+		}
+		if managedState {
+			updatedState.ConfigSHA256 = system.SHA256(patched)
+		} else {
+			updatedState.ConfigSHA256 = ""
+		}
 		updatedState.UpdatedAt = now.UTC()
 		if err := a.Store.Save(updatedState); err != nil {
 			return false, rollback(fmt.Errorf("更新 ProxyForge 节点状态失败: %w", err))

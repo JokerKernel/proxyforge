@@ -145,16 +145,8 @@ func renderFallbackGuardServer(n domain.NodeSpec) ([]byte, error) {
 	}
 	route := privateNetworkRoute(true, "direct")
 	rules := route["rules"].([]any)
-	fallbackDomainField := fallbackDomainMatchField(n.SingBoxFallbackExactDomain)
-	route["rules"] = append([]any{
-		map[string]any{"inbound": []string{fallbackGuardInboundTag}, "action": "sniff"},
-		map[string]any{"inbound": []string{fallbackGuardInboundTag}, "protocol": []string{"tls"}, fallbackDomainField: []string{n.SNI}, "action": "route", "outbound": fallbackDirectOutboundTag},
-		// 明文 HTTP 也转发到同一回落目标；目标端口通常为 443，目标站点
-		// 可能返回 400（明文请求访问 HTTPS 端口），但不会在本地直接拒绝。
-		httpFallbackRule(n),
-		map[string]any{"inbound": []string{fallbackGuardInboundTag}, "action": "reject"},
-		map[string]any{"inbound": []string{n.InboundTag}, "action": "sniff"},
-	}, rules...)
+	guard := append(fallbackRules(n), map[string]any{"inbound": []string{n.InboundTag}, "action": "sniff"})
+	route["rules"] = append(guard, rules...)
 	v := map[string]any{
 		"log":      map[string]any{"level": "info", "timestamp": true},
 		"dns":      map[string]any{"servers": []any{map[string]any{"type": "local", "tag": "local"}}},

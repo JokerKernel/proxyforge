@@ -97,7 +97,12 @@ func TestRealRelayAccessPoliciesAreIndependent(t *testing.T) {
 					}
 					route["rules"] = original
 					if scenario == "custom-direct" {
-						route["rules"] = append([]any{map[string]any{"domain": []string{"outside.test"}, "auth_user": []string{"relay-0"}, "action": "direct", "tcp_keep_alive": "30s", "tcp_keep_alive_interval": "10s"}}, original...)
+						root["outbounds"] = append(root["outbounds"].([]any), map[string]any{
+							"type": "direct", "tag": "custom-direct", "tcp_keep_alive": "30s", "tcp_keep_alive_interval": "10s",
+						})
+						route["rules"] = append([]any{map[string]any{
+							"domain": []string{"outside.test"}, "auth_user": []string{"relay-0"}, "action": "route", "outbound": "custom-direct",
+						}}, original...)
 					}
 					config, _ = json.Marshal(root)
 					config, err = p.(provider.AccessPolicyProvider).PatchAccessPolicy(config, base, n)

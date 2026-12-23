@@ -67,7 +67,7 @@ func TestOutboundIPDisplayAndModifyMenu(t *testing.T) {
 	if !strings.Contains(out.String(), "4   出站 IP") || !strings.Contains(out.String(), "优先或仅使用 IPv4") {
 		t.Fatalf("modify menu=%q", out.String())
 	}
-	if strings.Contains(out.String(), "回落 IP") {
+	if strings.Contains(out.String(), "回落 IP") || strings.Contains(out.String(), "回落防护设置") {
 		t.Fatalf("fallback IP shown without fallback: %q", out.String())
 	}
 }
@@ -82,13 +82,13 @@ func TestModifyConfigMenuShowsFallbackIPWhenEnabled(t *testing.T) {
 	var out bytes.Buffer
 	c := &commandSet{
 		app:    &app.App{Store: store},
-		reader: bufio.NewReader(strings.NewReader("0\n")),
+		reader: bufio.NewReader(strings.NewReader("8\n1\nq\n2\nq\n0\n0\n")),
 		out:    &out,
 	}
 	if err := c.modifyConfigMenu(context.Background(), domain.CoreXray); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"1   访问控制", "2   重置节点凭证", "3   重置 SNI", "4   出站 IP", "5   回落 IP", "6   DNS 设置", "7   REALITY SNI"} {
+	for _, want := range []string{"1   访问控制", "2   重置节点凭证", "3   重置 SNI", "4   出站 IP", "5   回落 IP", "6   DNS 设置", "7   REALITY SNI", "8   回落防护设置", "修改后严格模式：已开启", "修改后 HTTP Host：已开启"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("missing %q in fallback modify menu=%q", want, out.String())
 		}

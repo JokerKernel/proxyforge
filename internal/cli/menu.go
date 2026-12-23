@@ -225,6 +225,12 @@ func (c *commandSet) modifyConfigMenu(ctx context.Context, core string) error {
 			sniChoice = maxChoice
 			c.printMenuChoice(strconv.Itoa(sniChoice), "REALITY SNI 候选检测（重新测试，不修改配置）")
 		}
+		guardChoice := 0
+		if hasFallback && !tlsMode {
+			maxChoice++
+			guardChoice = maxChoice
+			c.printMenuChoice(strconv.Itoa(guardChoice), "回落防护设置（严格模式、HTTP Host 限制）")
+		}
 		c.printMenuChoice("0/q", "返回")
 		choice, err := c.chooseNumber("请选择", 0, maxChoice, 0)
 		if err != nil {
@@ -248,6 +254,9 @@ func (c *commandSet) modifyConfigMenu(ctx context.Context, core string) error {
 			err = c.outboundIPMenu(ctx, core)
 		case hasFallback && choice == 5:
 			err = c.fallbackIPMenu(ctx, core)
+		case choice == guardChoice:
+			shouldPause = false
+			err = c.fallbackGuardMenu(ctx, core)
 		case choice == dnsChoice:
 			err = c.dnsSettingsMenu(ctx, core)
 		case choice == sniChoice:

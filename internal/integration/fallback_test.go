@@ -41,12 +41,22 @@ func TestRealFallbackDomainBoundaries(t *testing.T) {
 				}
 				if p.Name() == domain.CoreXray {
 					n.XrayFallbackGuard, n.XrayFallbackPort = true, fallbackPort
-					n.XrayFallbackHTTPDomain, n.XrayFallbackExactDomain = true, exact
+					n.XrayFallbackExactDomain = !exact
 				} else {
 					n.SingBoxFallbackGuard, n.SingBoxFallbackPort = true, fallbackPort
-					n.SingBoxFallbackHTTPDomain, n.SingBoxFallbackExactDomain = true, exact
+					n.SingBoxFallbackExactDomain = !exact
 				}
 				config, err := p.RenderServer(n)
+				if err != nil {
+					t.Fatal(err)
+				}
+				next := n
+				if p.Name() == domain.CoreXray {
+					next.XrayFallbackHTTPDomain, next.XrayFallbackExactDomain = true, exact
+				} else {
+					next.SingBoxFallbackHTTPDomain, next.SingBoxFallbackExactDomain = true, exact
+				}
+				config, err = p.(provider.FallbackGuardProvider).PatchFallbackGuard(config, n, next)
 				if err != nil {
 					t.Fatal(err)
 				}
