@@ -34,21 +34,30 @@ func (*Provider) CurrentOutboundIPStrategy(config []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return currentFreedomStrategy(outbound), nil
+}
+
+func currentFreedomStrategy(outbound map[string]any) string {
 	settings, _ := outbound["settings"].(map[string]any)
 	strategy, _ := settings["domainStrategy"].(string)
+	if strategy == "" || strategy == "AsIs" {
+		stream, _ := outbound["streamSettings"].(map[string]any)
+		sockopt, _ := stream["sockopt"].(map[string]any)
+		strategy, _ = sockopt["domainStrategy"].(string)
+	}
 	switch strings.TrimSpace(strategy) {
 	case "", "AsIs", "UseIP":
-		return provider.OutboundIPUnset, nil
+		return provider.OutboundIPUnset
 	case "UseIPv4v6":
-		return provider.OutboundIPPreferIPv4, nil
+		return provider.OutboundIPPreferIPv4
 	case "UseIPv6v4":
-		return provider.OutboundIPPreferIPv6, nil
+		return provider.OutboundIPPreferIPv6
 	case "ForceIPv4":
-		return provider.OutboundIPIPv4Only, nil
+		return provider.OutboundIPIPv4Only
 	case "ForceIPv6":
-		return provider.OutboundIPIPv6Only, nil
+		return provider.OutboundIPIPv6Only
 	default:
-		return "custom", nil
+		return "custom"
 	}
 }
 
@@ -61,18 +70,7 @@ func (*Provider) PatchOutboundIPStrategy(config []byte, strategy string) ([]byte
 	if err != nil {
 		return nil, err
 	}
-	settings, ok := outbound["settings"].(map[string]any)
-	if !ok || settings == nil {
-		settings = map[string]any{}
-		outbound["settings"] = settings
-	}
-	if strategy == provider.OutboundIPUnset {
-		applyFreedomHappyEyeballs(outbound)
-	} else {
-		settings["domainStrategy"] = xrayOutboundIPStrategy[strategy]
-		clearFreedomHappyEyeballs(outbound)
-		clearDirectRacingAllow(settings)
-	}
+	setFreedomStrategy(root, outbound, strategy)
 	if err := ensureFallbackDirectIsolation(root); err != nil {
 		return nil, err
 	}
@@ -87,22 +85,7 @@ func (*Provider) CurrentFallbackIPStrategy(config []byte) (string, error) {
 	if outbound == nil {
 		return provider.OutboundIPUnset, nil
 	}
-	settings, _ := outbound["settings"].(map[string]any)
-	strategy, _ := settings["domainStrategy"].(string)
-	switch strings.TrimSpace(strategy) {
-	case "", "AsIs", "UseIP":
-		return provider.OutboundIPUnset, nil
-	case "UseIPv4v6":
-		return provider.OutboundIPPreferIPv4, nil
-	case "UseIPv6v4":
-		return provider.OutboundIPPreferIPv6, nil
-	case "ForceIPv4":
-		return provider.OutboundIPIPv4Only, nil
-	case "ForceIPv6":
-		return provider.OutboundIPIPv6Only, nil
-	default:
-		return "custom", nil
-	}
+	return currentFreedomStrategy(outbound), nil
 }
 
 func (*Provider) PatchFallbackIPStrategy(config []byte, strategy string) ([]byte, error) {
@@ -127,17 +110,7 @@ func (*Provider) PatchFallbackIPStrategy(config []byte, strategy string) ([]byte
 	if outbound == nil {
 		return nil, fmt.Errorf("现有 Xray 配置中找不到 tag=%s 的 Freedom 出站", fallbackDirectOutboundTag)
 	}
-	settings, ok := outbound["settings"].(map[string]any)
-	if !ok || settings == nil {
-		settings = map[string]any{}
-		outbound["settings"] = settings
-	}
-	if strategy == provider.OutboundIPUnset {
-		applyFreedomHappyEyeballs(outbound)
-	} else {
-		settings["domainStrategy"] = xrayOutboundIPStrategy[strategy]
-		clearFreedomHappyEyeballs(outbound)
-	}
+	setFreedomStrategy(root, outbound, strategy)
 	return marshalXray(root)
 }
 
@@ -281,7 +254,7 @@ func ensureFallbackDirectOutbound(root map[string]any) error {
 	raw, _ := root["outbounds"].([]any)
 	inserted := map[string]any{
 		"protocol":       "freedom",
-		"settings":       map[string]any{"domainStrategy": "AsIs"},
+		"settings":       map[string]any{},
 		"tag":            fallbackDirectOutboundTag,
 		"streamSettings": freedomHappyEyeballsStream(),
 	}
@@ -328,66 +301,28 @@ func freedomHappyEyeballsStream() map[string]any {
 	}
 }
 
-func freedomDirectSettings() map[string]any {
-	return map[string]any{
-		"domainStrategy": "AsIs",
-		"finalRules":     []any{map[string]any{"action": "allow"}},
-	}
-}
-
-func ensureDirectAllowFinalRule(settings map[string]any) {
-	if _, exists := settings["finalRules"]; exists {
-		return
-	}
-	settings["finalRules"] = []any{map[string]any{"action": "allow"}}
-}
-
-func clearDirectRacingAllow(settings map[string]any) {
-	raw, exists := settings["finalRules"]
-	if !exists {
-		return
-	}
-	rules, ok := raw.([]any)
-	if !ok {
-		delete(settings, "finalRules")
-		return
-	}
-	kept := make([]any, 0, len(rules))
-	for _, item := range rules {
-		rule, ok := item.(map[string]any)
-		if !ok || !isDirectRacingAllow(rule) {
-			kept = append(kept, item)
-		}
-	}
-	if len(kept) == 0 {
-		delete(settings, "finalRules")
-		return
-	}
-	settings["finalRules"] = kept
-}
-
-func isDirectRacingAllow(rule map[string]any) bool {
-	if action, _ := rule["action"].(string); action != "allow" {
-		return false
-	}
-	if _, ok := rule["ip"]; ok {
-		return false
-	}
-	if _, ok := rule["port"]; ok {
-		return false
-	}
-	return true
-}
-
-func applyFreedomHappyEyeballs(outbound map[string]any) {
-	settings, ok := outbound["settings"].(map[string]any)
-	if !ok || settings == nil {
+func setFreedomStrategy(root, outbound map[string]any, strategy string) {
+	settings, _ := outbound["settings"].(map[string]any)
+	if settings == nil {
 		settings = map[string]any{}
 		outbound["settings"] = settings
 	}
-	settings["domainStrategy"] = "AsIs"
-	if tag, _ := outbound["tag"].(string); tag == "direct" {
-		ensureDirectAllowFinalRule(settings)
+	delete(settings, "domainStrategy")
+	if outbound["tag"] == "direct" {
+		key := "firewall"
+		// IP-only patches have no version information. Preserve the format
+		// used by the existing managed outbounds.
+		block, _ := xrayFindTaggedOutbound(root, "private-block")
+		if settings["firewall"] == nil && (settings["finalRules"] != nil || block["protocol"] == "blackhole") {
+			key = "finalRules"
+		}
+		if strategy == provider.OutboundIPUnset {
+			if _, exists := settings[key]; !exists {
+				settings[key] = []any{map[string]any{"action": "allow"}}
+			}
+		} else {
+			clearDirectRacingAllow(settings, key)
+		}
 	}
 	stream, _ := outbound["streamSettings"].(map[string]any)
 	if stream == nil {
@@ -399,7 +334,11 @@ func applyFreedomHappyEyeballs(outbound map[string]any) {
 		sockopt = map[string]any{}
 		stream["sockopt"] = sockopt
 	}
-	sockopt["domainStrategy"] = "UseIP"
+	sockopt["domainStrategy"] = xrayOutboundIPStrategy[strategy]
+	if strategy != provider.OutboundIPUnset {
+		delete(sockopt, "happyEyeballs")
+		return
+	}
 	happy, _ := sockopt["happyEyeballs"].(map[string]any)
 	if happy == nil {
 		happy = map[string]any{}
@@ -409,21 +348,22 @@ func applyFreedomHappyEyeballs(outbound map[string]any) {
 	happy["prioritizeIPv6"] = false
 }
 
-func clearFreedomHappyEyeballs(outbound map[string]any) {
-	stream, _ := outbound["streamSettings"].(map[string]any)
-	if stream == nil {
+func clearDirectRacingAllow(settings map[string]any, key string) {
+	rules, ok := settings[key].([]any)
+	if !ok {
 		return
 	}
-	sockopt, _ := stream["sockopt"].(map[string]any)
-	if sockopt != nil {
-		delete(sockopt, "happyEyeballs")
-		delete(sockopt, "domainStrategy")
-		if len(sockopt) == 0 {
-			delete(stream, "sockopt")
-		}
+	kept := slices.DeleteFunc(rules, func(item any) bool {
+		rule, _ := item.(map[string]any)
+		return len(rule) == 1 && rule["action"] == "allow"
+	})
+	if len(kept) == len(rules) {
+		return
 	}
-	if len(stream) == 0 {
-		delete(outbound, "streamSettings")
+	if len(kept) == 0 {
+		delete(settings, key)
+	} else {
+		settings[key] = kept
 	}
 }
 

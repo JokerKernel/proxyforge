@@ -36,13 +36,9 @@ func TestHappyEyeballsFieldOrderStaysStableAfterPatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	direct := xrayOutboundByTag(t, root, "direct")
-	if _, exists := direct["streamSettings"]; exists {
-		t.Fatalf("prefer IPv6 left unused sockopt: %#v", direct["streamSettings"])
-	}
-	if direct["settings"].(map[string]any)["domainStrategy"] != "UseIPv6v4" {
-		t.Fatalf("prefer IPv6 direct=%#v", direct)
-	}
-	assertNoFinalRules(t, direct)
+
+	assertSocketStrategy(t, direct, "UseIPv6v4")
+	assertNoFirewall(t, direct)
 }
 
 func TestPatchOutboundIPStrategyUpdatesFreedomOnly(t *testing.T) {
@@ -74,13 +70,8 @@ func TestPatchOutboundIPStrategyUpdatesFreedomOnly(t *testing.T) {
 		t.Fatalf("dns was changed: %#v", root["dns"])
 	}
 	direct := xrayOutboundByTag(t, root, "direct")
-	if direct["settings"].(map[string]any)["domainStrategy"] != "UseIPv4v6" {
-		t.Fatalf("direct=%#v", direct)
-	}
-	assertNoFinalRules(t, direct)
-	if _, exists := direct["streamSettings"]; exists {
-		t.Fatalf("prefer IPv4 left unused sockopt: %#v", direct["streamSettings"])
-	}
+	assertSocketStrategy(t, direct, "UseIPv4v6")
+	assertNoFirewall(t, direct)
 
 	only, err := p.PatchOutboundIPStrategy(patched, provider.OutboundIPIPv6Only)
 	if err != nil {
@@ -93,10 +84,8 @@ func TestPatchOutboundIPStrategyUpdatesFreedomOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	direct = xrayOutboundByTag(t, root, "direct")
-	if direct["settings"].(map[string]any)["domainStrategy"] != "ForceIPv6" {
-		t.Fatalf("only direct=%#v", direct)
-	}
-	assertNoFinalRules(t, direct)
+	assertSocketStrategy(t, direct, "ForceIPv6")
+	assertNoFirewall(t, direct)
 
 	restored, err := p.PatchOutboundIPStrategy(only, provider.OutboundIPUnset)
 	if err != nil {
@@ -110,7 +99,7 @@ func TestPatchOutboundIPStrategyUpdatesFreedomOnly(t *testing.T) {
 	}
 	direct = xrayOutboundByTag(t, root, "direct")
 	assertDirectHappyEyeballs(t, direct)
-	assertDirectAllowFinalRule(t, direct)
+	assertDirectAllowFirewall(t, direct)
 }
 
 func TestPatchOutboundIPStrategyLeavesFallbackOnDualStack(t *testing.T) {
@@ -133,13 +122,11 @@ func TestPatchOutboundIPStrategyLeavesFallbackOnDualStack(t *testing.T) {
 		t.Fatal(err)
 	}
 	direct := xrayOutboundByTag(t, root, "direct")
-	if direct["settings"].(map[string]any)["domainStrategy"] != "UseIPv4v6" {
-		t.Fatalf("direct=%#v", direct)
-	}
-	assertNoFinalRules(t, direct)
+	assertSocketStrategy(t, direct, "UseIPv4v6")
+	assertNoFirewall(t, direct)
 	fallback := xrayOutboundByTag(t, root, fallbackDirectOutboundTag)
 	assertDirectHappyEyeballs(t, fallback)
-	assertNoFinalRules(t, fallback)
+	assertNoFirewall(t, fallback)
 	rule := root["routing"].(map[string]any)["rules"].([]any)[0].(map[string]any)
 	if rule["outboundTag"] != fallbackDirectOutboundTag {
 		t.Fatalf("fallback allow rule=%#v", rule)
@@ -164,9 +151,7 @@ func TestPatchOutboundIPStrategyMigratesLegacyFallbackRoute(t *testing.T) {
 	if err := json.Unmarshal(patched, &root); err != nil {
 		t.Fatal(err)
 	}
-	if xrayOutboundByTag(t, root, "direct")["settings"].(map[string]any)["domainStrategy"] != "ForceIPv4" {
-		t.Fatal("user outbound was not updated")
-	}
+	assertSocketStrategy(t, xrayOutboundByTag(t, root, "direct"), "ForceIPv4")
 	assertDirectHappyEyeballs(t, xrayOutboundByTag(t, root, fallbackDirectOutboundTag))
 	rule := root["routing"].(map[string]any)["rules"].([]any)[0].(map[string]any)
 	if rule["outboundTag"] != fallbackDirectOutboundTag {
@@ -203,14 +188,10 @@ func TestPatchFallbackIPStrategyUpdatesFallbackDirectOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	fallback := xrayOutboundByTag(t, root, fallbackDirectOutboundTag)
-	if fallback["settings"].(map[string]any)["domainStrategy"] != "UseIPv4v6" {
-		t.Fatalf("fallback-out=%#v", fallback)
-	}
-	if _, exists := fallback["streamSettings"]; exists {
-		t.Fatalf("prefer fallback IPv4 left unused sockopt: %#v", fallback["streamSettings"])
-	}
+	assertSocketStrategy(t, fallback, "UseIPv4v6")
+
 	assertDirectHappyEyeballs(t, xrayOutboundByTag(t, root, "direct"))
-	assertDirectAllowFinalRule(t, xrayOutboundByTag(t, root, "direct"))
+	assertDirectAllowFirewall(t, xrayOutboundByTag(t, root, "direct"))
 	restored, err := p.PatchFallbackIPStrategy(patched, provider.OutboundIPUnset)
 	if err != nil {
 		t.Fatal(err)
@@ -219,9 +200,9 @@ func TestPatchFallbackIPStrategyUpdatesFallbackDirectOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertDirectHappyEyeballs(t, xrayOutboundByTag(t, root, fallbackDirectOutboundTag))
-	assertNoFinalRules(t, xrayOutboundByTag(t, root, fallbackDirectOutboundTag))
+	assertNoFirewall(t, xrayOutboundByTag(t, root, fallbackDirectOutboundTag))
 	assertDirectHappyEyeballs(t, xrayOutboundByTag(t, root, "direct"))
-	assertDirectAllowFinalRule(t, xrayOutboundByTag(t, root, "direct"))
+	assertDirectAllowFirewall(t, xrayOutboundByTag(t, root, "direct"))
 }
 
 func TestPatchFallbackIPStrategyRejectsStandardConfig(t *testing.T) {
@@ -284,12 +265,12 @@ func TestPatchOutboundIPUnsetAddsDirectAllowForRacing(t *testing.T) {
 	}
 	direct := xrayOutboundByTag(t, root, "direct")
 	assertDirectHappyEyeballs(t, direct)
-	assertDirectAllowFinalRule(t, direct)
+	assertDirectAllowFirewall(t, direct)
 }
 
 func assertDirectHappyEyeballs(t *testing.T, outbound map[string]any) {
 	t.Helper()
-	if outbound["settings"].(map[string]any)["domainStrategy"] != "AsIs" {
+	if _, exists := outbound["settings"].(map[string]any)["domainStrategy"]; exists {
 		t.Fatalf("direct settings=%#v", outbound["settings"])
 	}
 	sockopt := outbound["streamSettings"].(map[string]any)["sockopt"].(map[string]any)
@@ -302,12 +283,20 @@ func assertDirectHappyEyeballs(t *testing.T, outbound map[string]any) {
 	}
 }
 
-func assertDirectAllowFinalRule(t *testing.T, outbound map[string]any) {
+func assertSocketStrategy(t *testing.T, out map[string]any, want string) {
+	t.Helper()
+	sock := out["streamSettings"].(map[string]any)["sockopt"].(map[string]any)
+	if sock["domainStrategy"] != want || sock["happyEyeballs"] != nil || out["settings"].(map[string]any)["domainStrategy"] != nil {
+		t.Fatalf("want socket strategy %s: %#v", want, out)
+	}
+}
+
+func assertDirectAllowFirewall(t *testing.T, outbound map[string]any) {
 	t.Helper()
 	settings, _ := outbound["settings"].(map[string]any)
-	rules, _ := settings["finalRules"].([]any)
+	rules, _ := settings["firewall"].([]any)
 	if len(rules) != 1 {
-		t.Fatalf("direct finalRules=%#v", settings["finalRules"])
+		t.Fatalf("direct firewall=%#v", settings["firewall"])
 	}
 	rule, _ := rules[0].(map[string]any)
 	if rule["action"] != "allow" || len(rule) != 1 {
@@ -315,11 +304,11 @@ func assertDirectAllowFinalRule(t *testing.T, outbound map[string]any) {
 	}
 }
 
-func assertNoFinalRules(t *testing.T, outbound map[string]any) {
+func assertNoFirewall(t *testing.T, outbound map[string]any) {
 	t.Helper()
 	settings, _ := outbound["settings"].(map[string]any)
-	if _, exists := settings["finalRules"]; exists {
-		t.Fatalf("unexpected finalRules: %#v", settings["finalRules"])
+	if settings["firewall"] != nil || settings["finalRules"] != nil {
+		t.Fatalf("unexpected firewall: %#v", settings["firewall"])
 	}
 }
 
@@ -333,4 +322,81 @@ func xrayOutboundByTag(t *testing.T, root map[string]any, tag string) map[string
 	}
 	t.Fatalf("missing outbound %s", tag)
 	return nil
+}
+
+func TestXrayFirewallVersions(t *testing.T) {
+	for _, tc := range []struct{ version, key, protocol string }{
+		{"Xray 26.11.9 (Xray, Penetrates Everything.)", "finalRules", "blackhole"},
+		{"Xray 26.12.22 (Xray, Penetrates Everything.)", "firewall", "freedom"},
+		{"v27.1.1", "firewall", "freedom"},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			n := domain.NodeSpec{CoreVersion: tc.version, InboundTag: "main", AccessPolicy: domain.AccessPolicy{
+				Mode: domain.AccessModeWhitelist, Whitelist: []domain.AccessEntry{{Type: "ip", Value: "192.168.1.10"}},
+			}}
+			config, err := New().RenderServer(n)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, strategy := range []string{provider.OutboundIPIPv4Only, provider.OutboundIPUnset} {
+				config, err = New().PatchOutboundIPStrategy(config, strategy)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			var root map[string]any
+			if err := json.Unmarshal(config, &root); err != nil {
+				t.Fatal(err)
+			}
+			for _, tag := range []string{"direct", "access-direct", "private-block", "access-deny"} {
+				out := xrayOutboundByTag(t, root, tag)
+				settings := out["settings"].(map[string]any)
+				deny := tag == "private-block" || tag == "access-deny"
+				if deny && out["protocol"] != tc.protocol {
+					t.Fatalf("%s: %#v", tag, out)
+				}
+				if deny && tc.protocol == "blackhole" {
+					continue
+				}
+				rules, _ := settings[tc.key].([]any)
+				if len(rules) != 1 || len(settings) != 1 {
+					t.Fatalf("%s: %#v", tag, settings)
+				}
+				rule := rules[0].(map[string]any)
+				if deny {
+					if rule["action"] != "block" || rule["delay"] != float64(0) || rule["logLevel"] != "none" {
+						t.Fatalf("%s: %#v", tag, rule)
+					}
+				} else if rule["action"] != "allow" {
+					t.Fatalf("%s: %#v", tag, rule)
+				}
+			}
+		})
+	}
+}
+
+func TestPatchIPKeepsScopedFirewallAndSocketOptions(t *testing.T) {
+	config := []byte(`{"outbounds":[{"protocol":"freedom","tag":"direct","settings":{"domainStrategy":"ForceIPv6","firewall":[{"action":"allow","network":"udp"},{"action":"block","delay":3}]},"streamSettings":{"sockopt":{"mark":42}}}]}`)
+	p := New()
+	if got, err := p.CurrentOutboundIPStrategy(config); err != nil || got != provider.OutboundIPIPv6Only {
+		t.Fatalf("legacy strategy %s: %v", got, err)
+	}
+	for _, strategy := range []string{provider.OutboundIPPreferIPv4, provider.OutboundIPUnset} {
+		var err error
+		config, err = p.PatchOutboundIPStrategy(config, strategy)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var root map[string]any
+	if err := json.Unmarshal(config, &root); err != nil {
+		t.Fatal(err)
+	}
+	out := xrayOutboundByTag(t, root, "direct")
+	settings := out["settings"].(map[string]any)
+	rules := settings["firewall"].([]any)
+	sock := out["streamSettings"].(map[string]any)["sockopt"].(map[string]any)
+	if len(rules) != 2 || rules[0].(map[string]any)["network"] != "udp" || rules[1].(map[string]any)["delay"] != float64(3) || sock["mark"] != float64(42) || settings["domainStrategy"] != nil {
+		t.Fatalf("unexpected patched outbound: %#v", out)
+	}
 }

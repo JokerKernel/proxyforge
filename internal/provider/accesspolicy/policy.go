@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"proxyforge/internal/domain"
+	"proxyforge/internal/provider/xrayconfig"
 )
 
 const (
@@ -381,6 +382,14 @@ func applyXray(root map[string]any, n domain.NodeSpec, p domain.AccessPolicy) er
 	tags := proxyTags(n)
 	front := []any{}
 	outbounds := list(root["outbounds"])
+	legacy := xrayconfig.Legacy(n.CoreVersion)
+	if n.CoreVersion == "" {
+		for _, item := range outbounds {
+			if out := object(item); out["tag"] == "private-block" && out["protocol"] == "blackhole" {
+				legacy = true
+			}
+		}
+	}
 	if p.Active() && len(p.Whitelist) > 0 {
 		var direct map[string]any
 		for _, item := range outbounds {
@@ -400,10 +409,11 @@ func applyXray(root map[string]any, n domain.NodeSpec, p domain.AccessPolicy) er
 		}
 		// A dedicated white-list exit preserves the direct exit's DNS/IP choices,
 		// while explicitly permitting private destinations at Freedom's final check.
-		settings["finalRules"] = []any{map[string]any{"action": "allow"}}
+		xrayconfig.SetAllow(settings, legacy)
 		outbounds = append(outbounds, copied)
 	}
-	outbounds = append(outbounds, map[string]any{"protocol": "blackhole", "settings": map[string]any{}, "tag": denyTag})
+	protocol, settings := xrayconfig.Block(legacy)
+	outbounds = append(outbounds, map[string]any{"protocol": protocol, "settings": settings, "tag": denyTag})
 	root["outbounds"] = outbounds
 	white, err := groupedMatches(p.Whitelist, n.Core)
 	if err != nil {
@@ -563,7 +573,7 @@ func insertDefaultDeny(rules []any, deny map[string]any, core string, tags []str
 	blocked := map[string]bool{}
 	for _, item := range list(root["outbounds"]) {
 		out := object(item)
-		if out["protocol"] == "blackhole" || out["type"] == "block" {
+		if xrayconfig.IsBlock(out) || out["type"] == "block" {
 			blocked[str(out["tag"])] = true
 		}
 	}

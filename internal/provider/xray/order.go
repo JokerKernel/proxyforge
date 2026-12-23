@@ -68,10 +68,10 @@ func xrayFieldOrder(object map[string]any) []string {
 		order = []string{"sockopt"}
 	case hasXrayKeys(object, "domainStrategy", "happyEyeballs"):
 		order = []string{"domainStrategy", "happyEyeballs"}
-	case hasXrayKeys(object, "domainStrategy", "finalRules"):
-		order = []string{"domainStrategy", "redirect", "userLevel", "fragment", "noises", "proxyProtocol", "targetStrategy", "finalRules"}
+	case hasAnyXrayKey(object, "firewall", "finalRules"):
+		order = []string{"domainStrategy", "redirect", "userLevel", "fragment", "noises", "proxyProtocol", "targetStrategy", "firewall", "finalRules"}
 	case object["action"] == "allow" || object["action"] == "block":
-		order = []string{"action", "network", "port", "ip", "blockDelay"}
+		order = []string{"action", "network", "port", "ip", "delay", "logLevel", "reply", "blockDelay"}
 	case hasXrayKeys(object, "domainStrategy", "rules"):
 		order = []string{"domainStrategy", "rules"}
 	case hasXrayKeys(object, "type", "outboundTag") || hasXrayKeys(object, "user", "outboundTag"):

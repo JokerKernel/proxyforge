@@ -11,6 +11,7 @@ import (
 	"proxyforge/internal/domain"
 	"proxyforge/internal/provider"
 	"proxyforge/internal/provider/accesspolicy"
+	"proxyforge/internal/provider/xrayconfig"
 )
 
 type Provider struct{}
@@ -234,7 +235,7 @@ func renderServer(n domain.NodeSpec) ([]byte, error) {
 			Settings:       vlessInboundSettings{Clients: []vlessInboundUser{{ID: n.UUID, Email: n.UserName, Flow: domain.VisionFlow}}, Decryption: "none"},
 			StreamSettings: &stream, Tag: n.InboundTag,
 		}},
-		Outbounds: []xrayOutbound{directOutbound(), blockedOutbound()},
+		Outbounds: []xrayOutbound{directOutbound(n.CoreVersion), blockedOutbound(n.CoreVersion)},
 		Routing:   privateNetworkRouting(),
 	}
 	b, err := marshalXray(v)
@@ -299,7 +300,7 @@ func renderFallbackGuardServer(n domain.NodeSpec) ([]byte, error) {
 		Log:       map[string]any{"loglevel": "warning"},
 		DNS:       systemDNS(),
 		Inbounds:  []any{tunnel, vless},
-		Outbounds: []xrayOutbound{directOutbound(), fallbackDirectOutbound(), blockedOutbound()},
+		Outbounds: []xrayOutbound{directOutbound(n.CoreVersion), fallbackDirectOutbound(), blockedOutbound(n.CoreVersion)},
 		Routing:   routing,
 	}
 	return marshalXray(v)
@@ -335,7 +336,7 @@ func (*Provider) RenderClient(n domain.NodeSpec) ([]byte, error) {
 			Protocol: "vless",
 			Settings: newVlessOutboundSettings(n.Server, n.Port, n.UUID),
 			Tag:      "proxy", StreamSettings: &stream,
-		}, blockedOutbound()},
+		}, blockedOutbound(n.CoreVersion)},
 		Routing: privateNetworkRouting(),
 	}
 	if len(n.AccessPolicy.Whitelist) > 0 {
@@ -372,14 +373,17 @@ func xrayBlockedDestinations() []string {
 	return append([]string{"geoip:private"}, domain.BlockedDestinationCIDRs()...)
 }
 
-func blockedOutbound() xrayOutbound {
-	return xrayOutbound{Protocol: "blackhole", Settings: map[string]any{}, Tag: "private-block"}
+func blockedOutbound(version string) xrayOutbound {
+	protocol, settings := xrayconfig.Block(xrayconfig.Legacy(version))
+	return xrayOutbound{Protocol: protocol, Settings: settings, Tag: "private-block"}
 }
 
-func directOutbound() xrayOutbound {
+func directOutbound(version string) xrayOutbound {
+	settings := map[string]any{}
+	xrayconfig.SetAllow(settings, xrayconfig.Legacy(version))
 	return xrayOutbound{
 		Protocol:       "freedom",
-		Settings:       freedomDirectSettings(),
+		Settings:       settings,
 		Tag:            "direct",
 		StreamSettings: freedomHappyEyeballsStream(),
 	}
@@ -388,7 +392,7 @@ func directOutbound() xrayOutbound {
 func fallbackDirectOutbound() xrayOutbound {
 	return xrayOutbound{
 		Protocol:       "freedom",
-		Settings:       map[string]any{"domainStrategy": "AsIs"},
+		Settings:       map[string]any{},
 		Tag:            fallbackDirectOutboundTag,
 		StreamSettings: freedomHappyEyeballsStream(),
 	}
@@ -411,7 +415,7 @@ func renderTLSServer(n domain.NodeSpec) ([]byte, error) {
 	v := xrayConfig{Log: map[string]any{"loglevel": "warning"}, DNS: systemDNS(),
 		Inbounds: []any{orderedInbound{Listen: "0.0.0.0", Port: n.Port, Protocol: "vless", Tag: n.InboundTag,
 			Settings: vlessInboundSettings{Clients: []vlessInboundUser{{ID: n.UUID, Email: n.UserName, Flow: domain.VisionFlow}}, Decryption: "none"}, StreamSettings: &stream}},
-		Outbounds: []xrayOutbound{directOutbound(), blockedOutbound()}, Routing: privateNetworkRouting()}
+		Outbounds: []xrayOutbound{directOutbound(n.CoreVersion), blockedOutbound(n.CoreVersion)}, Routing: privateNetworkRouting()}
 	b, err := marshalXray(v)
 	if err != nil || (len(n.RelayLinks) == 0 && len(n.LandingAccesses) == 0) {
 		return b, err

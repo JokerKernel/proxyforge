@@ -66,6 +66,8 @@ ProxyForge 会提示需要放行的 TCP 端口，防火墙和云安全组需自�
 
 `proxyforge update` 用于更新 ProxyForge 程序。组件更新通过交互菜单中的安装/升级入口执行。
 
+Xray 26.12.22 起，ProxyForge 新生成的配置使用 Freedom 的 `firewall` 规则。升级内核不会自动改写已有配置。导出客户端配置或降级内核时，请确认运行配置的内核支持对应格式。旧版内核可能忽略 `firewall`，导致应阻断的流量直连。
+
 ## 常用命令
 
 | 命令 | 用途 |

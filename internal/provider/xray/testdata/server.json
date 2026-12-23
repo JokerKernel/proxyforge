@@ -19,7 +19,7 @@
   "outbounds": [
     {
       "protocol": "freedom",
-      "settings": {"domainStrategy": "AsIs", "finalRules": [{"action": "allow"}]},
+      "settings": {"firewall": [{"action": "allow"}]},
       "tag": "direct",
       "streamSettings": {
         "sockopt": {
@@ -28,7 +28,7 @@
         }
       }
     },
-    {"protocol": "blackhole", "settings": {}, "tag": "private-block"}
+    {"protocol": "freedom", "settings": {"firewall": [{"action": "block", "delay": 0, "logLevel": "none"}]}, "tag": "private-block"}
   ],
   "routing": {
     "domainStrategy": "IPOnDemand",

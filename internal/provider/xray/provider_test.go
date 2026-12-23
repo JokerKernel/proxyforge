@@ -180,9 +180,9 @@ func TestStandardServerFollowsOfficialFieldOrder(t *testing.T) {
 		`"show": false`, `"target": "example.com:443"`, `"xver": 0`, `"serverNames"`, `"privateKey"`, `"shortIds"`,
 	)
 
-	direct := xrayConfigSection(t, config, `"protocol": "freedom"`, `"protocol": "blackhole"`)
+	direct := xrayConfigSection(t, config, `"protocol": "freedom"`, `"tag": "private-block"`)
 	assertFieldsInOrder(t, direct, `"protocol"`, `"settings"`, `"tag": "direct"`, `"streamSettings"`)
-	assertFieldsInOrder(t, direct, `"domainStrategy": "AsIs"`, `"finalRules"`, `"action": "allow"`)
+	assertFieldsInOrder(t, direct, `"firewall"`, `"action": "allow"`)
 	assertFieldsInOrder(t, direct, `"sockopt"`, `"domainStrategy": "UseIP"`, `"happyEyeballs"`, `"tryDelayMs"`)
 	routing := xrayConfigSection(t, config, `"routing"`, "")
 	assertFieldsInOrder(t, routing, `"domainStrategy"`, `"rules"`, `"ip"`, `"outboundTag"`)
@@ -206,7 +206,7 @@ func TestClientFollowsOfficialFieldOrder(t *testing.T) {
 		`"port": 10809`, `"protocol": "http"`, `"settings"`,
 	)
 
-	proxy := xrayConfigSection(t, config, `"protocol": "vless"`, `"protocol": "blackhole"`)
+	proxy := xrayConfigSection(t, config, `"protocol": "vless"`, `"tag": "private-block"`)
 	assertFieldsInOrder(t, proxy, `"protocol"`, `"settings"`, `"tag": "proxy"`, `"streamSettings"`)
 	assertFieldsInOrder(t, proxy, `"address"`, `"port": 443`, `"id"`, `"encryption"`, `"flow"`)
 	assertFieldsInOrder(t, proxy, `"network": "raw"`, `"security": "reality"`, `"realitySettings"`)

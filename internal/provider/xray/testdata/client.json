@@ -19,7 +19,7 @@
       },
       "tag": "proxy"
     },
-    {"protocol": "blackhole", "settings": {}, "tag": "private-block"}
+    {"protocol": "freedom", "settings": {"firewall": [{"action": "block", "delay": 0, "logLevel": "none"}]}, "tag": "private-block"}
   ],
   "routing": {
     "domainStrategy": "IPOnDemand",
