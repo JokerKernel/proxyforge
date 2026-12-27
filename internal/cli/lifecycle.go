@@ -157,15 +157,21 @@ func (c *commandSet) chooseInstallOptions(ctx context.Context, core string, opts
 		opts.Beta = channel == system.InstallChannelBeta
 	}
 	status := c.app.CoreInstallStatus(ctx, core)
-	for {
+	draw := func() {
 		c.clearScreen()
 		c.printPageHeader(core, "安装/更新内核")
 		c.printInstallStatusCard(core, status, opts)
-		c.printMenuChoice("1", "安装/更新")
-		c.printMenuChoice("2", "选择版本")
-		c.printMenuChoice("3", "指定版本")
-		c.printMenuChoice("0/q", "返回")
-		choice, err := c.chooseNumber("请选择", 0, 3, -1)
+		c.printMenuSection("安装操作")
+		c.printMenuChoice("1", "安装/更新（按当前版本设置执行）")
+		fmt.Fprintln(c.out)
+		c.printMenuSection("版本设置")
+		c.printMenuChoice("2", "选择版本（稳定版或开发版）")
+		c.printMenuChoice("3", "指定版本（输入官方版本号）")
+		c.printMenuExit("返回")
+	}
+	for {
+		draw()
+		choice, err := c.chooseMenuNumber("请选择", 0, 3, -1, draw)
 		if err != nil {
 			return opts, err
 		}
@@ -184,21 +190,25 @@ func (c *commandSet) chooseInstallOptions(ctx context.Context, core string, opts
 				return opts, nil
 			}
 		case 2:
-			c.clearScreen()
-			c.printPageHeader(core, "安装/更新内核", "选择版本")
-			c.printMenuChoice("1", "稳定版")
-			c.printMenuChoice("2", "开发版（最新预发布）")
-			c.printMenuChoice("0/q", "返回")
 			def := 1
 			if opts.Beta {
 				def = 2
 			}
-			channel, err := c.chooseNumberCancelable("请选择版本渠道", 1, 2, def)
-			if errors.Is(err, errReturnToMenu) {
-				continue
+			versionDraw := func() {
+				c.clearScreen()
+				c.printPageHeader(core, "安装/更新内核", "选择版本")
+				c.printMenuSection("版本渠道")
+				c.printMenuChoice("1", "稳定版（最新正式版）")
+				c.printMenuChoice("2", "开发版（最新预发布）")
+				c.printMenuExit("返回")
 			}
+			versionDraw()
+			channel, err := c.chooseMenuNumber("请选择版本渠道", 0, 2, def, versionDraw)
 			if err != nil {
 				return opts, err
+			}
+			if channel == 0 {
+				continue
 			}
 			opts.Beta, opts.Version = channel == 2, ""
 		case 3:

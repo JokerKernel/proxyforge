@@ -36,17 +36,23 @@ func (c *commandSet) serviceCommand() *cobra.Command {
 
 func (c *commandSet) serviceMenu(ctx context.Context, core string) error {
 	actions := []string{"", "start", "stop", "restart", "status", "logs"}
-	for {
+	draw := func() {
 		c.clearScreen()
 		c.printPageHeader(core, "服务端配置", "服务管理")
+		c.printMenuSection("服务控制")
 		c.printMenuChoice("1", "启动（启动 systemd 服务）")
 		c.printMenuChoice("2", "停止（停止 systemd 服务）")
 		c.printMenuChoice("3", "重启（重启使配置立即生效）")
+		fmt.Fprintln(c.out)
+		c.printMenuSection("状态与日志")
 		c.printMenuChoice("4", "状态（查看 systemd 运行状态）")
 		c.printMenuChoice("5", "最近日志（查看 journal 最近记录）")
 		c.printMenuChoice("6", "实时日志（Ctrl+C 返回）")
-		c.printMenuChoice("0/q", "返回")
-		choice, chooseErr := c.chooseNumber("请选择", 0, 6, 4)
+		c.printMenuExit("返回")
+	}
+	for {
+		draw()
+		choice, chooseErr := c.chooseMenuNumber("请选择", 0, 6, 4, draw)
 		if chooseErr != nil {
 			return chooseErr
 		}
@@ -81,18 +87,24 @@ func (c *commandSet) logLevelMenu(ctx context.Context, core string) error {
 		if err != nil {
 			return err
 		}
-		c.clearScreen()
-		c.printPageHeader(core, "服务端配置", "日志级别")
-		fmt.Fprintf(c.out, "当前级别：%s\n\n", logLevelCardDisplay(core, settings.Current))
 		defaultChoice := 1
 		for index, level := range settings.Levels {
-			c.printMenuChoice(strconv.Itoa(index+1), logLevelDisplay(core, level))
 			if level == settings.Current {
 				defaultChoice = index + 1
 			}
 		}
-		c.printMenuChoice("0/q", "返回")
-		choice, err := c.chooseNumber("请选择日志级别", 0, len(settings.Levels), defaultChoice)
+		draw := func() {
+			c.clearScreen()
+			c.printPageHeader(core, "服务端配置", "日志级别")
+			fmt.Fprintf(c.out, "当前级别：%s\n\n", logLevelCardDisplay(core, settings.Current))
+			c.printMenuSection("选择日志级别")
+			for index, level := range settings.Levels {
+				c.printMenuChoice(strconv.Itoa(index+1), logLevelDisplay(core, level))
+			}
+			c.printMenuExit("返回")
+		}
+		draw()
+		choice, err := c.chooseMenuNumber("请选择日志级别", 0, len(settings.Levels), defaultChoice, draw)
 		if err != nil {
 			return err
 		}

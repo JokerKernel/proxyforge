@@ -79,9 +79,11 @@ func (c *commandSet) fillGenerate(ctx context.Context, core string, o *domain.Ge
 	if c.app != nil {
 		current, stateErr := c.app.Store.Load(core)
 		if stateErr == nil && !o.DropLinks && (len(current.RelayLinks) > 0 || len(current.LandingAccesses) > 0) {
-			fmt.Fprintf(c.out, "\n检测到 %d 条中转线路和 %d 个落地接入。\n", len(current.RelayLinks), len(current.LandingAccesses))
+			fmt.Fprintf(c.out, "\n检测到 %d 条中转线路和 %d 个落地接入。\n\n", len(current.RelayLinks), len(current.LandingAccesses))
+			c.printMenuSection("线路处理")
 			c.printMenuChoice("1", "保留并重新应用这些线路（默认）")
 			c.printMenuChoice("2", "清除全部中转线路和落地接入")
+			c.printMenuExit("返回")
 			choice, err := c.chooseNumberCancelable("请选择线路处理方式", 1, 2, 1)
 			if err != nil {
 				return err
@@ -96,9 +98,11 @@ func (c *commandSet) fillGenerate(ctx context.Context, core string, o *domain.Ge
 				defaultChoice = 2
 			}
 		}
-		fmt.Fprintln(c.out, "\n主节点协议")
+		fmt.Fprintln(c.out)
+		c.printMenuSection("主节点协议")
 		c.printMenuChoice("1", "VLESS + RAW + REALITY + Vision")
 		c.printMenuChoice("2", "VLESS + RAW + TLS + Vision（自动生成自签证书）")
+		c.printMenuExit("返回")
 		choice, err := c.chooseNumberCancelable("请选择主节点协议", 1, 2, defaultChoice)
 		if err != nil {
 			return err
@@ -121,10 +125,12 @@ func (c *commandSet) fillGenerate(ctx context.Context, core string, o *domain.Ge
 		o.SingBoxFallbackHTTPDomain, o.SingBoxFallbackExactDomain, o.XrayFallbackHTTPDomain, o.XrayFallbackExactDomain = false, false, false, false
 	}
 	if !tlsMode && core == domain.CoreSingBox {
-		fmt.Fprintln(c.out, "\n配置模式")
+		fmt.Fprintln(c.out)
+		c.printMenuSection("配置模式")
 		c.printMenuChoice("1", "回落防护（默认；direct 入站仅放行与 SNI 一致的 TLS 流量）")
 		c.printMenuChoice("2", "标准安全（内部 DNS 解析后拦截私网和保留地址）")
 		c.printMenuChoice("3", "简化模式（使用系统 DNS；DNS 日志较少，私网域名可能绕过拦截）")
+		c.printMenuExit("返回")
 		defaultChoice := 1
 		if o.SimplifiedConfig {
 			defaultChoice = 3
@@ -143,9 +149,11 @@ func (c *commandSet) fillGenerate(ctx context.Context, core string, o *domain.Ge
 			o.SingBoxFallbackHTTPDomain = false
 			o.SingBoxFallbackExactDomain = false
 		} else {
-			fmt.Fprintln(c.out, "\n严格匹配回落域名")
+			fmt.Fprintln(c.out)
+			c.printMenuSection("严格匹配回落域名")
 			c.printMenuChoice("1", "允许子域名（默认）")
 			c.printMenuChoice("2", "严格匹配（仅放行完整域名）")
+			c.printMenuExit("返回")
 			defaultDomainChoice := 1
 			if o.SingBoxFallbackExactDomain {
 				defaultDomainChoice = 2
@@ -156,9 +164,11 @@ func (c *commandSet) fillGenerate(ctx context.Context, core string, o *domain.Ge
 			}
 			o.SingBoxFallbackExactDomain = choice == 2
 
-			fmt.Fprintln(c.out, "\nHTTP 回落域名限制")
+			fmt.Fprintln(c.out)
+			c.printMenuSection("HTTP 回落域名限制")
 			c.printMenuChoice("1", "不限制 Host（默认）")
 			c.printMenuChoice("2", "限制 Host（明文 HTTP 仅放行当前 SNI）")
+			c.printMenuExit("返回")
 			defaultHTTPChoice := 1
 			if o.SingBoxFallbackHTTPDomain {
 				defaultHTTPChoice = 2
@@ -170,9 +180,11 @@ func (c *commandSet) fillGenerate(ctx context.Context, core string, o *domain.Ge
 			o.SingBoxFallbackHTTPDomain = choice == 2
 		}
 	} else if !tlsMode && core == domain.CoreXray {
-		fmt.Fprintln(c.out, "\n配置模式")
+		fmt.Fprintln(c.out)
+		c.printMenuSection("配置模式")
 		c.printMenuChoice("1", "回落防护（默认；tunnel 仅放行与 SNI 一致的 TLS 流量）")
 		c.printMenuChoice("2", "标准模式（REALITY 未认证流量直接转发到 target）")
+		c.printMenuExit("返回")
 		defaultChoice := 1
 		if o.StandardConfig {
 			defaultChoice = 2
@@ -188,9 +200,11 @@ func (c *commandSet) fillGenerate(ctx context.Context, core string, o *domain.Ge
 			o.XrayFallbackHTTPDomain = false
 			o.XrayFallbackExactDomain = false
 		} else {
-			fmt.Fprintln(c.out, "\n严格匹配回落域名")
+			fmt.Fprintln(c.out)
+			c.printMenuSection("严格匹配回落域名")
 			c.printMenuChoice("1", "允许子域名（默认）")
 			c.printMenuChoice("2", "严格匹配（仅放行完整域名）")
+			c.printMenuExit("返回")
 			defaultDomainChoice := 1
 			if o.XrayFallbackExactDomain {
 				defaultDomainChoice = 2
@@ -201,9 +215,11 @@ func (c *commandSet) fillGenerate(ctx context.Context, core string, o *domain.Ge
 			}
 			o.XrayFallbackExactDomain = choice == 2
 
-			fmt.Fprintln(c.out, "\nHTTP 回落域名限制")
+			fmt.Fprintln(c.out)
+			c.printMenuSection("HTTP 回落域名限制")
 			c.printMenuChoice("1", "不限制 Host（默认）")
 			c.printMenuChoice("2", "限制 Host（明文 HTTP 仅放行当前 SNI）")
+			c.printMenuExit("返回")
 			defaultHTTPChoice := 1
 			if o.XrayFallbackHTTPDomain {
 				defaultHTTPChoice = 2
@@ -295,9 +311,11 @@ func (c *commandSet) fillGenerate(ctx context.Context, core string, o *domain.Ge
 	if o.SNI == "" {
 		existingSNI, existingTarget := currentSNIAndTarget(c.app, core)
 		if existingSNI != "" {
-			fmt.Fprintf(c.out, "\n当前已配置 REALITY SNI：%s\n", existingSNI)
+			fmt.Fprintf(c.out, "\n当前已配置 REALITY SNI：%s\n\n", existingSNI)
+			c.printMenuSection("REALITY SNI")
 			c.printMenuChoice("1", "使用原有 SNI（默认）")
 			c.printMenuChoice("2", "重新输入或自动测速")
+			c.printMenuExit("返回")
 			choice, err := c.chooseNumberCancelable("请选择 SNI", 1, 2, 1)
 			if err != nil {
 				return err
@@ -440,10 +458,11 @@ func (c *commandSet) selectPublicAddress(ctx context.Context) (string, error) {
 		externalIP = app.PublicAddress
 	}
 	for {
-		fmt.Fprintln(c.out, "公网地址获取方式")
+		c.printMenuSection("公网地址获取方式")
 		c.printMenuChoice("1", "物理网卡（默认）")
 		c.printMenuChoice("2", "在线探测（api.ipify.org HTTPS）")
 		c.printMenuChoice("3", "手动输入（自行填写公网地址）")
+		c.printMenuExit("返回")
 		choice, err := c.chooseNumberCancelable("请选择", 1, 3, 1)
 		if err != nil {
 			return "", err
@@ -487,6 +506,7 @@ func (c *commandSet) selectPhysicalPublicAddress(addresses []app.PublicInterface
 	}
 	ordered := append(public, private...)
 	fmt.Fprintln(c.out, "检测到多个物理网卡地址（公网地址优先）：")
+	c.printMenuSection("选择网卡地址")
 	for index, item := range ordered {
 		family := "IPv4"
 		if strings.Contains(item.Address, ":") {
@@ -497,6 +517,9 @@ func (c *commandSet) selectPhysicalPublicAddress(addresses []app.PublicInterface
 			scope = "内网"
 		}
 		c.printMenuChoice(strconv.Itoa(index+1), fmt.Sprintf("%s  %s（%s） %s", item.Interface, item.Address, family, scope))
+	}
+	if len(ordered) > 1 {
+		c.printMenuExit("返回")
 	}
 	if len(ordered) == 1 {
 		return ordered[0].Address, nil

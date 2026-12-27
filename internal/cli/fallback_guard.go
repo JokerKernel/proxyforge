@@ -14,13 +14,17 @@ func (c *commandSet) fallbackGuardMenu(ctx context.Context, core string) error {
 		if err != nil {
 			return err
 		}
-		c.clearScreen()
-		c.printPageHeader(core, "回落防护设置")
-		fmt.Fprintf(c.out, "当前 SNI：%s\n仅影响 REALITY 未认证回落流量。选择一项可切换开关。\n\n", current.SNI)
-		c.printMenuChoice("1", "严格模式    "+strictModeCardDisplay(true, true, current.Strict))
-		c.printMenuChoice("2", "HTTP Host   "+httpHostCardDisplay(true, true, current.RestrictHTTP))
-		c.printMenuChoice("0/q", "返回")
-		choice, err := c.chooseNumber("请选择", 0, 2, 0)
+		draw := func() {
+			c.clearScreen()
+			c.printPageHeader(core, "回落防护设置")
+			fmt.Fprintf(c.out, "当前 SNI：%s\n仅影响 REALITY 未认证回落流量。选择一项可切换开关。\n\n", current.SNI)
+			c.printMenuSection("防护开关")
+			c.printMenuChoice("1", "严格模式    "+strictModeCardDisplay(true, true, current.Strict))
+			c.printMenuChoice("2", "HTTP Host   "+httpHostCardDisplay(true, true, current.RestrictHTTP))
+			c.printMenuExit("返回")
+		}
+		draw()
+		choice, err := c.chooseMenuNumber("请选择", 0, 2, 0, draw)
 		if err != nil || choice == 0 {
 			return err
 		}

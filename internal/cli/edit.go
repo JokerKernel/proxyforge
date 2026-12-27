@@ -37,7 +37,8 @@ func (c *commandSet) editServerConfig(ctx context.Context, core string) error {
 		system.WriteDetail(c.out, "校验编辑结果", "已关闭编辑器，正在校验配置……")
 		if err := c.app.ValidateServerConfig(ctx, core); err != nil {
 			system.WriteDetail(c.out, "配置校验失败", "%v", err)
-			fmt.Fprint(c.out, "\n按 Enter 重新打开配置文件……")
+			fmt.Fprintln(c.out)
+			fmt.Fprint(c.out, system.Style(c.out, system.StyleDim, "按回车重新打开配置文件…")+" ")
 			if c.reader == nil {
 				return fmt.Errorf("等待重新编辑配置: 输入读取器未初始化")
 			}

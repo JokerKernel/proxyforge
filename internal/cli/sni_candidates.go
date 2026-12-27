@@ -320,61 +320,56 @@ func (c *commandSet) printSNIResultPage(candidates []app.SNICandidate, page int,
 }
 
 func (c *commandSet) printSNIPageControls(page, pages int, sortIPv4 bool, opts sniPageChoiceOptions) {
-	fmt.Fprintln(c.out)
-	for _, line := range sniPageControlLines(page, pages, sortIPv4, opts) {
-		fmt.Fprintln(c.out, line)
-	}
-}
-
-func sniPageControlLines(page, pages int, sortIPv4 bool, opts sniPageChoiceOptions) []string {
-	nav := make([]string, 0, 6)
-	if opts.AllowRetest {
-		nav = append(nav, "1 重新测试")
-	}
-	if sortIPv4 {
-		nav = append(nav, "v IPv6排序")
-	} else {
-		nav = append(nav, "v IPv4排序")
-	}
+	navKeys := make([]string, 0, 4)
 	if pages > 1 {
 		if page+1 < pages {
-			nav = append(nav, "n 下一页")
+			c.printMenuSection("翻页与排序")
+			c.printMenuShortcut("n", "下一页（查看下一页候选）")
+			navKeys = append(navKeys, "n")
 		}
 		if page > 0 {
-			nav = append(nav, "p 上一页")
+			if len(navKeys) == 0 {
+				c.printMenuSection("翻页与排序")
+			}
+			c.printMenuShortcut("p", "上一页（返回上一页候选）")
+			navKeys = append(navKeys, "p")
 		}
-		nav = append(nav, "g/G 首/末页", "pN 跳页")
+		if len(navKeys) == 0 {
+			c.printMenuSection("翻页与排序")
+		}
+		c.printMenuShortcut("pN", "跳页（输入页码，例如 p2）")
+	} else {
+		c.printMenuSection("排序")
 	}
-	lines := []string{joinSNIControls(nav)}
-	actions := make([]string, 0, 2)
+	sortLabel := "切换为 IPv6 排序"
+	if !sortIPv4 {
+		sortLabel = "切换为 IPv4 排序"
+	}
+	c.printMenuShortcut("t", "切换排序（"+sortLabel+"，当前"+sniSortLabel(sortIPv4)+"）")
+	fmt.Fprintln(c.out)
+	c.printMenuSection("快捷操作")
+	if opts.AllowRetest {
+		c.printMenuShortcut("r", "重新测试（重新检测当前 SNI 与候选）")
+	}
 	if opts.AllowManual {
-		actions = append(actions, "m 手动输入", "0/q 返回")
-	} else if opts.AllowBack {
-		actions = append(actions, "0/q 返回")
+		c.printMenuShortcut("e", "手动输入（手动输入 REALITY SNI）")
 	}
-	if len(actions) > 0 {
-		lines = append(lines, joinSNIControls(actions))
+	if opts.AllowManual || opts.AllowBack {
+		c.printMenuExit("返回")
 	}
-	return lines
-}
-
-func joinSNIControls(parts []string) string {
-	return "  " + strings.Join(parts, "  ·  ")
 }
 
 func (c *commandSet) readSNIPageChoice(total, page, pages int, opts sniPageChoiceOptions) (string, int, error) {
-	prompt := "❯ 请选择"
+	prompt := "请选择"
 	switch {
 	case opts.AllowManual:
 		prompt += "（本页编号或下方按键）"
 	case opts.AllowRetest:
 		prompt += "（下方按键）"
 	}
-	fmt.Fprintln(c.out)
-	const invalidHint = "无效选择，请按提示输入。"
 	invalidShown := false
 	for {
-		fmt.Fprintf(c.out, "%s：", prompt)
+		c.printPrompt(prompt)
 		line, err := c.reader.ReadString('\n')
 		if err != nil && len(line) == 0 {
 			return "", 0, err
@@ -399,28 +394,29 @@ func (c *commandSet) readSNIPageChoice(total, page, pages int, opts sniPageChoic
 			eraseChoiceRetry(c.out)
 		}
 		if pasted {
-			fmt.Fprintln(c.out, "检测到粘贴了多行内容，已忽略多余输入。")
-			invalidShown = true
+			if !invalidShown {
+				fmt.Fprintln(c.out, "检测到粘贴了多行内容，已忽略多余输入。")
+				invalidShown = true
+			}
 			continue
 		}
 		if invalidShown {
 			continue
 		}
-		fmt.Fprintln(c.out, invalidHint)
+		fmt.Fprintln(c.out, "无效选项，请重新输入")
 		invalidShown = true
 	}
 }
-
 func parseSNIPageInput(value string, total, page, pages int, opts sniPageChoiceOptions) (string, int, bool) {
 	switch {
-	case strings.EqualFold(value, "q") || value == "0":
+	case isReturnChoice(value):
 		if opts.AllowBack {
 			return sniPageActionBack, 0, true
 		}
 		if opts.AllowManual {
 			return sniPageActionCancel, 0, true
 		}
-	case strings.EqualFold(value, "m"):
+	case strings.EqualFold(value, "e"):
 		if opts.AllowManual {
 			return sniPageActionManual, 0, true
 		}
@@ -428,25 +424,19 @@ func parseSNIPageInput(value string, total, page, pages int, opts sniPageChoiceO
 		if page+1 < pages {
 			return sniPageActionNext, 0, true
 		}
-	case value == "p":
+	case strings.EqualFold(value, "p"):
 		if page > 0 {
 			return sniPageActionPrev, 0, true
 		}
-	case value == "g":
-		if pages > 1 {
-			return sniPageActionGoto, 0, true
+	case strings.EqualFold(value, "r"):
+		if opts.AllowRetest {
+			return sniPageActionRetest, 0, true
 		}
-	case value == "G":
-		if pages > 1 {
-			return sniPageActionGoto, pages - 1, true
-		}
-	case opts.AllowRetest && value == "1":
-		return sniPageActionRetest, 0, true
-	case strings.EqualFold(value, "v"):
+	case strings.EqualFold(value, "t"):
 		return sniPageActionSortToggle, 0, true
-	case strings.EqualFold(value, "v4"):
+	case strings.EqualFold(value, "t4"):
 		return sniPageActionSortIPv4, 0, true
-	case strings.EqualFold(value, "v6"):
+	case strings.EqualFold(value, "t6"):
 		return sniPageActionSortIPv6, 0, true
 	}
 	if len(value) > 1 && (value[0] == 'p' || value[0] == 'P') {
@@ -464,7 +454,6 @@ func parseSNIPageInput(value string, total, page, pages int, opts sniPageChoiceO
 	}
 	return "", 0, false
 }
-
 func applySNISortAction(sortIPv4 *bool, page *int, action string) bool {
 	switch action {
 	case sniPageActionSortToggle:

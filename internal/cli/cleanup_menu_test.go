@@ -53,9 +53,9 @@ func TestMainMenuCleanupAllConfirmationAndInstalledCoreProtection(t *testing.T) 
 		{name: "cancel-zero", sequence: "3\n0\n2\n"},
 		{name: "cancel-q", sequence: "3\nq\n2\n"},
 		{name: "cancel-Q", sequence: "3\nQ\n2\n"},
-		{name: "confirmed", sequence: "3\n1\n\n2\n", cleaned: true},
-		{name: "xray-still-installed", sequence: "3\n1\n\n2\n", remainingCore: domain.CoreXray},
-		{name: "singbox-still-installed", sequence: "3\n1\n\n2\n", remainingCore: domain.CoreSingBox},
+		{name: "confirmed", sequence: "3\ny\n\n2\n", cleaned: true},
+		{name: "xray-still-installed", sequence: "3\ny\n\n2\n", remainingCore: domain.CoreXray},
+		{name: "singbox-still-installed", sequence: "3\ny\n\n2\n", remainingCore: domain.CoreSingBox},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			layout := system.Layout{Root: t.TempDir()}
@@ -114,7 +114,7 @@ func TestMainMenuCleanupAllConfirmationAndInstalledCoreProtection(t *testing.T) 
 			if test.remainingCore != "" && !strings.Contains(out.String(), "仍检测到 "+test.remainingCore) {
 				t.Fatalf("installed core rejection not shown: %s", out.String())
 			}
-			if strings.HasPrefix(test.name, "cancel-") && strings.Contains(out.String(), "按 Enter 返回菜单") {
+			if strings.HasPrefix(test.name, "cancel-") && strings.Contains(out.String(), "按回车返回菜单") {
 				t.Fatal("cancelled cleanup required an extra Enter to return")
 			}
 		})

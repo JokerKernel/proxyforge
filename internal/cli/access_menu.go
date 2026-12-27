@@ -48,20 +48,26 @@ func (c *commandSet) accessPolicyMenu(ctx context.Context, core string, relay ..
 		if err != nil {
 			return err
 		}
-		c.clearScreen()
-		c.printAccessPolicyHeader(core, relay)
-		c.printAccessPolicyScope(core, relay)
-		c.printAccessPolicyCard(policy)
-		c.printMenuChoice("1", "切换访问模式")
-		c.printMenuChoice("2", fmt.Sprintf("白名单管理（%d 条）", len(policy.Whitelist)))
-		c.printMenuChoice("3", fmt.Sprintf("黑名单管理（%d 条）", len(policy.Blacklist)))
 		switchAction := "关闭访问控制（保留模式和名单）"
 		if policy.Disabled {
 			switchAction = "启用访问控制（应用保存的模式和名单）"
 		}
-		c.printMenuChoice("4", switchAction)
-		c.printMenuChoice("0/q", "返回")
-		choice, err := c.chooseNumber("请选择", 0, 4, 0)
+		draw := func() {
+			c.clearScreen()
+			c.printAccessPolicyHeader(core, relay)
+			c.printAccessPolicyScope(core, relay)
+			c.printAccessPolicyCard(policy)
+			c.printMenuSection("访问模式与名单")
+			c.printMenuChoice("1", "切换访问模式")
+			c.printMenuChoice("2", fmt.Sprintf("白名单管理（%d 条）", len(policy.Whitelist)))
+			c.printMenuChoice("3", fmt.Sprintf("黑名单管理（%d 条）", len(policy.Blacklist)))
+			fmt.Fprintln(c.out)
+			c.printMenuSection("访问开关")
+			c.printMenuChoice("4", switchAction)
+			c.printMenuExit("返回")
+		}
+		draw()
+		choice, err := c.chooseMenuNumber("请选择", 0, 4, 0, draw)
 		if err != nil {
 			return err
 		}
@@ -96,16 +102,13 @@ func (c *commandSet) accessModeMenu(ctx context.Context, core string, relay ...s
 		if err != nil {
 			return err
 		}
-		c.clearScreen()
-		c.printAccessPolicyHeader(core, relay, "切换访问模式")
-		c.printAccessPolicyScope(core, relay)
-		c.printAccessPolicyCard(policy)
 		modes := []string{domain.AccessModeAuto, domain.AccessModeDefault, domain.AccessModeWhitelist}
 		currentMode := policy.Mode
 		if currentMode == "" {
 			currentMode = domain.AccessModeAuto
 		}
 		defaultChoice := 1
+		labels := make([]string, len(modes))
 		for i, mode := range modes {
 			label := accessModeLabel(mode)
 			if mode == domain.AccessModeAuto {
@@ -120,10 +123,21 @@ func (c *commandSet) accessModeMenu(ctx context.Context, core string, relay ...s
 			if mode == currentMode {
 				defaultChoice = i + 1
 			}
-			c.printMenuChoice(strconv.Itoa(i+1), label)
+			labels[i] = label
 		}
-		c.printMenuChoice("0/q", "返回")
-		choice, err := c.chooseNumber("请选择访问模式", 0, len(modes), defaultChoice)
+		draw := func() {
+			c.clearScreen()
+			c.printAccessPolicyHeader(core, relay, "切换访问模式")
+			c.printAccessPolicyScope(core, relay)
+			c.printAccessPolicyCard(policy)
+			c.printMenuSection("选择访问模式")
+			for i, label := range labels {
+				c.printMenuChoice(strconv.Itoa(i+1), label)
+			}
+			c.printMenuExit("返回")
+		}
+		draw()
+		choice, err := c.chooseMenuNumber("请选择访问模式", 0, len(modes), defaultChoice, draw)
 		if err != nil {
 			return err
 		}
@@ -163,17 +177,21 @@ func (c *commandSet) accessListMenu(ctx context.Context, core, list string, rela
 		if list == "black" {
 			entries = &next.Blacklist
 		}
-		c.clearScreen()
-		c.printAccessPolicyHeader(core, relay, section)
-		c.printAccessPolicyScope(core, relay)
-		c.printAccessPolicyCard(policy)
-		c.printAccessEntries(name, *entries)
-		fmt.Fprintln(c.out)
-		c.printMenuChoice("1", "添加规则")
-		c.printMenuChoice("2", "删除规则")
-		c.printMenuChoice("3", "清空名单")
-		c.printMenuChoice("0/q", "返回")
-		choice, err := c.chooseNumber("请选择", 0, 3, 0)
+		draw := func() {
+			c.clearScreen()
+			c.printAccessPolicyHeader(core, relay, section)
+			c.printAccessPolicyScope(core, relay)
+			c.printAccessPolicyCard(policy)
+			c.printAccessEntries(name, *entries)
+			fmt.Fprintln(c.out)
+			c.printMenuSection("名单操作")
+			c.printMenuChoice("1", "添加规则")
+			c.printMenuChoice("2", "删除规则")
+			c.printMenuChoice("3", "清空名单")
+			c.printMenuExit("返回")
+		}
+		draw()
+		choice, err := c.chooseMenuNumber("请选择", 0, 3, 0, draw)
 		if err != nil {
 			return err
 		}
@@ -204,10 +222,11 @@ func (c *commandSet) accessListMenu(ctx context.Context, core, list string, rela
 				c.pauseForMenu()
 				continue
 			}
+			c.printMenuSection("选择要删除的规则")
 			for i, entry := range *entries {
 				c.printMenuChoice(strconv.Itoa(i+1), accessEntryLabel(entry))
 			}
-			c.printMenuChoice("0/q", "返回")
+			c.printMenuExit("返回")
 			selected, err := c.chooseNumberCancelable("请选择要删除的规则", 1, len(*entries), 1)
 			if errors.Is(err, errReturnToMenu) {
 				continue
@@ -317,9 +336,10 @@ func (c *commandSet) accessEntriesMenu(core, section, name string, relay ...stri
 				fmt.Fprintf(c.out, "%d. %s\n", i+1, entry.Value)
 			}
 			fmt.Fprintln(c.out)
+			c.printMenuSection("选择域名匹配方式")
 			c.printMenuChoice("1", "域名及其全部子域名（默认）")
 			c.printMenuChoice("2", "仅完整域名")
-			c.printMenuChoice("0/q", "返回")
+			c.printMenuExit("返回")
 			selected, err := c.chooseNumberCancelable("请选择域名匹配方式", 1, 2, 1)
 			if errors.Is(err, errReturnToMenu) {
 				continue

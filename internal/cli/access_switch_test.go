@@ -37,9 +37,9 @@ func TestAccessMenuSwitchPreservesSettingsAndAppliesSavedRules(t *testing.T) {
 				disabled bool
 				mode     string
 			}{
-				{"4\n1\n0\n", true, domain.AccessModeWhitelist},
-				{"1\n2\n1\n0\n0\n", true, domain.AccessModeDefault},
-				{"4\n1\n0\n", false, domain.AccessModeDefault},
+				{"4\ny\n0\n", true, domain.AccessModeWhitelist},
+				{"1\n2\ny\n0\n0\n", true, domain.AccessModeDefault},
+				{"4\ny\n0\n", false, domain.AccessModeDefault},
 			} {
 				out.Reset()
 				c.reader = bufio.NewReader(strings.NewReader(step.input))

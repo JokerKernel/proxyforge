@@ -36,14 +36,20 @@ func (c *commandSet) clientCommand() *cobra.Command {
 }
 
 func (c *commandSet) clientMenu(ctx context.Context, core string) error {
-	for {
+	draw := func() {
 		c.clearScreen()
 		c.printPageHeader(core, "客户端配置")
-		c.printMenuChoice("1", "普通节点 · Clash YAML（Mihomo/Clash Meta）")
-		c.printMenuChoice("2", "普通节点 · 原生 JSON（sing-box / Xray 客户端）")
+		c.printMenuSection("普通节点")
+		c.printMenuChoice("1", "Clash YAML（Mihomo/Clash Meta）")
+		c.printMenuChoice("2", "原生 JSON（sing-box / Xray 客户端）")
+		fmt.Fprintln(c.out)
+		c.printMenuSection("中转节点")
 		c.printMenuChoice("3", "中转节点客户端配置（选择线路与格式）")
-		c.printMenuChoice("0/q", "返回")
-		choice, err := c.chooseNumber("请选择", 0, 3, 1)
+		c.printMenuExit("返回")
+	}
+	for {
+		draw()
+		choice, err := c.chooseMenuNumber("请选择", 0, 3, 1, draw)
 		if err != nil || choice == 0 {
 			return err
 		}
@@ -75,22 +81,28 @@ func (c *commandSet) relayClientMenu(ctx context.Context, core string) error {
 			c.pauseForMenu()
 			return nil
 		}
-		c.clearScreen()
-		c.printPageHeader(core, "客户端配置", "中转节点")
 		if len(links) == 0 {
+			c.clearScreen()
+			c.printPageHeader(core, "客户端配置", "中转节点")
 			fmt.Fprintln(c.out, "尚未配置中转线路，请先从服务端配置中添加中转线路。")
 			c.pauseForMenu()
 			return nil
 		}
-		for i, link := range links {
-			title := link.Name
-			if link.UserName != "" && link.UserName != link.Name {
-				title += " · 用户 " + link.UserName
+		draw := func() {
+			c.clearScreen()
+			c.printPageHeader(core, "客户端配置", "中转节点")
+			c.printMenuSection("选择中转线路")
+			for i, link := range links {
+				title := link.Name
+				if link.UserName != "" && link.UserName != link.Name {
+					title += " · 用户 " + link.UserName
+				}
+				c.printMenuBadgeChoice(fmt.Sprintf("%d", i+1), title, "["+enabledLabel(link.Enabled)+"]")
 			}
-			c.printMenuBadgeChoice(fmt.Sprintf("%d", i+1), title, "["+enabledLabel(link.Enabled)+"]")
+			c.printMenuExit("返回")
 		}
-		c.printMenuChoice("0/q", "返回")
-		choice, err := c.chooseNumber("请选择中转线路", 0, len(links), 1)
+		draw()
+		choice, err := c.chooseMenuNumber("请选择中转线路", 0, len(links), 1, draw)
 		if err != nil || choice == 0 {
 			return err
 		}
@@ -104,13 +116,17 @@ func (c *commandSet) relayClientFormatMenu(ctx context.Context, core, name strin
 	if len(path) == 0 {
 		path = []string{"客户端配置", "中转节点", name}
 	}
-	for {
+	draw := func() {
 		c.clearScreen()
 		c.printPageHeader(append([]string{core}, path...)...)
+		c.printMenuSection("选择客户端格式")
 		c.printMenuChoice("1", "Clash YAML（Mihomo/Clash Meta）")
 		c.printMenuChoice("2", "原生 JSON（sing-box / Xray 客户端）")
-		c.printMenuChoice("0/q", "返回")
-		choice, err := c.chooseNumber("请选择客户端格式", 0, 2, 1)
+		c.printMenuExit("返回")
+	}
+	for {
+		draw()
+		choice, err := c.chooseMenuNumber("请选择客户端格式", 0, 2, 1, draw)
 		if err != nil || choice == 0 {
 			return err
 		}

@@ -17,20 +17,26 @@ func (c *commandSet) dnsSettingsMenu(ctx context.Context, core string) error {
 		if err != nil {
 			return err
 		}
-		c.clearScreen()
-		c.printPageHeader(core, "DNS 设置")
-		fmt.Fprintf(c.out, "当前配置：%s\n\n", dnsProfileDisplay(core, settings.Current))
 		defaultChoice := 1
 		for index, profile := range settings.Profiles {
-			c.printMenuChoice(strconv.Itoa(index+1), dnsProfileDisplay(core, profile))
 			if profile == settings.Current ||
 				(profile == provider.DNSProfilePublicCloudflare && settings.Current == provider.DNSProfileCloudflare) ||
 				(profile == provider.DNSProfilePublicGoogle && settings.Current == provider.DNSProfileGoogle) {
 				defaultChoice = index + 1
 			}
 		}
-		c.printMenuChoice("0/q", "返回")
-		choice, err := c.chooseNumber("请选择 DNS", 0, len(settings.Profiles), defaultChoice)
+		draw := func() {
+			c.clearScreen()
+			c.printPageHeader(core, "DNS 设置")
+			fmt.Fprintf(c.out, "当前配置：%s\n\n", dnsProfileDisplay(core, settings.Current))
+			c.printMenuSection("选择 DNS 配置")
+			for index, profile := range settings.Profiles {
+				c.printMenuChoice(strconv.Itoa(index+1), dnsProfileDisplay(core, profile))
+			}
+			c.printMenuExit("返回")
+		}
+		draw()
+		choice, err := c.chooseMenuNumber("请选择 DNS", 0, len(settings.Profiles), defaultChoice, draw)
 		if err != nil {
 			return err
 		}

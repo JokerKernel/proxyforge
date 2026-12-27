@@ -3,12 +3,16 @@ package system
 import (
 	"io"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 )
 
+var ansiPattern = regexp.MustCompile(`\x1b\[[0-9;:]*m`)
+
 const (
 	ansiReset       = "\x1b[0m"
+	ansiBold        = "\x1b[1m"
 	ansiBoldOrange  = "\x1b[1;38;5;208m"
 	ansiOrange      = "\x1b[38;5;208m"
 	ansiBoldGreen   = "\x1b[1;32m"
@@ -17,10 +21,48 @@ const (
 	ansiDim         = "\x1b[2m"
 	ansiYellow      = "\x1b[33m"
 	ansiBlue        = "\x1b[34m"
+	ansiBoldBlue    = "\x1b[1;34m"
 	ansiWhite       = "\x1b[37m"
 	ansiMagenta     = "\x1b[35m"
 	ansiBrightBlack = "\x1b[90m"
 )
+
+// Exported style values let interactive screens render text matching the
+// shared terminal palette without duplicating escape sequences.
+const (
+	StyleBold       = ansiBold
+	StyleDim        = ansiDim
+	StyleGray       = ansiBrightBlack
+	StyleYellow     = ansiYellow
+	StyleBoldOrange = ansiBoldOrange
+	StyleOrange     = ansiOrange
+	StyleBoldBlue   = ansiBoldBlue
+	StyleBoldYellow = ansiBoldYellow
+	StyleBoldGreen  = ansiBoldGreen
+	StyleBoldRed    = ansiBoldRed
+)
+
+type colorEnabledReporter interface {
+	ColorEnabled() bool
+}
+
+// ColorEnabledFor reports whether output will render ANSI styles.
+func ColorEnabledFor(output io.Writer) bool {
+	if reporter, ok := output.(colorEnabledReporter); ok {
+		return reporter.ColorEnabled()
+	}
+	return false
+}
+
+// Style wraps text with style when output renders colors; otherwise it returns
+// plain text. Callers can therefore keep one rendering path for terminals and
+// redirected output.
+func Style(output io.Writer, style, text string) string {
+	if text == "" || !ColorEnabledFor(output) {
+		return text
+	}
+	return style + text + ansiReset
+}
 
 type colorWriter struct {
 	mu          sync.Mutex
@@ -86,6 +128,10 @@ func (w *colorWriter) IsTerminal() bool {
 	return WriterInteractive(w.output)
 }
 
+func (w *colorWriter) ColorEnabled() bool {
+	return w.enabled
+}
+
 func (w *colorWriter) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -108,7 +154,7 @@ func (w *colorWriter) Write(p []byte) (int, error) {
 		w.atLineStart = true
 		text = text[end+1:]
 	}
-	if strings.Contains(string(p), "\x1b[H\x1b[2J") {
+	if strings.Contains(string(p), "\x1b[2J") {
 		w.atLineStart = true
 	}
 	decoratedText := decorated.String()
@@ -135,6 +181,10 @@ func decorateOutputFragment(fragment string, atLineStart bool) string {
 	}
 
 	if atLineStart {
+		// Explicitly styled fragments are already complete; keep them intact.
+		if strings.Contains(body, "\x1b[") {
+			return fragment
+		}
 		trimmed := strings.TrimSpace(body)
 		switch {
 		case isDetailRow(body):
@@ -306,7 +356,7 @@ func decorateNumberedChoice(value string) string {
 		digitEnd++
 	}
 	if digitEnd == 0 {
-		return value
+		return decorateLetterShortcut(value)
 	}
 	prefixEnd := digitEnd
 	if strings.HasPrefix(strings.ToLower(trimmedLeft[prefixEnd:]), "/q") {
@@ -336,7 +386,44 @@ func decorateNumberedChoice(value string) string {
 		domain := fields[0]
 		trimmedRemainder = wrapANSI(ansiBoldOrange, domain) + trimmedRemainder[len(domain):]
 	}
-	return value[:indent] + wrapANSI(ansiBlue, prefix) + spacing + decorateMenuDescription(trimmedRemainder)
+	return value[:indent] + wrapANSI(ansiBoldBlue, prefix) + spacing + decorateMenuDescription(trimmedRemainder)
+}
+
+func decorateLetterShortcut(value string) string {
+	trimmedLeft := strings.TrimLeft(value, " \t")
+	indent := len(value) - len(trimmedLeft)
+	tokenEnd := 0
+	for tokenEnd < len(trimmedLeft) && trimmedLeft[tokenEnd] != ' ' && trimmedLeft[tokenEnd] != '\t' {
+		tokenEnd++
+	}
+	if tokenEnd == 0 || tokenEnd > 4 {
+		return value
+	}
+	key := trimmedLeft[:tokenEnd]
+	hasLetter := false
+	for i := 0; i < len(key); i++ {
+		ch := key[i]
+		if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') {
+			hasLetter = true
+			continue
+		}
+		if ch < '0' || ch > '9' {
+			return value
+		}
+	}
+	if !hasLetter {
+		return value
+	}
+	remainder := trimmedLeft[tokenEnd:]
+	if remainder == "" || (remainder[0] != ' ' && remainder[0] != '\t') {
+		return value
+	}
+	trimmedRemainder := strings.TrimLeft(remainder, " \t")
+	spacing := remainder[:len(remainder)-len(trimmedRemainder)]
+	if trimmedRemainder == "" {
+		return value
+	}
+	return value[:indent] + wrapANSI(ansiBoldOrange, key) + spacing + decorateMenuDescription(trimmedRemainder)
 }
 
 func decorateMenuDescription(value string) string {
@@ -349,7 +436,7 @@ func decorateMenuDescription(value string) string {
 }
 
 func isExitChoice(value string) bool {
-	return value == "退出" || strings.HasPrefix(value, "退出 ")
+	return strings.HasPrefix(value, "退出")
 }
 
 func isReturnChoice(value string) bool {
@@ -393,7 +480,7 @@ func isInputPrompt(value string) bool {
 }
 
 func outputPromptEndsLine(value string) bool {
-	trimmed := strings.TrimRight(value, " \t")
+	trimmed := strings.TrimRight(ansiPattern.ReplaceAllString(value, ""), " \t")
 	return strings.HasSuffix(trimmed, ":") || strings.HasSuffix(trimmed, "：") || strings.HasSuffix(trimmed, "……")
 }
 

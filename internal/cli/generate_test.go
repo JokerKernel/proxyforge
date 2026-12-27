@@ -107,7 +107,7 @@ func TestExistingServerConfigRequiresOverwriteConfirmation(t *testing.T) {
 		if count := strings.Count(out.String(), "ProxyForge  ›  sing-box  ›  服务端配置"); count != 2 {
 			t.Fatalf("server config menu count=%d, want 2; output=%q", count, out.String())
 		}
-		for _, text := range []string{"Q/0=返回", "已取消生成服务端配置，返回服务端配置菜单"} {
+		for _, text := range []string{"y/N，0/q 返回", "已取消生成服务端配置，返回服务端配置菜单"} {
 			if !strings.Contains(out.String(), text) {
 				t.Fatalf("cancel output missing %q: %q", text, out.String())
 			}
@@ -258,7 +258,7 @@ func TestFillGenerateSelectsXrayFallbackGuardConfig(t *testing.T) {
 	if !opts.XrayFallbackGuard || opts.XrayFallbackPort < domain.FallbackPortMin || opts.XrayFallbackPort > domain.FallbackPortMax || opts.XrayFallbackPort == opts.Port || opts.XrayFallbackHTTPDomain || opts.XrayFallbackExactDomain {
 		t.Fatalf("generate options=%#v", opts)
 	}
-	for _, want := range []string{"回落防护", "tunnel", "本机 tunnel 回落端口", "不限制 Host       -- 默认", "严格匹配回落域名", "允许子域名        -- 默认", "  2   严格匹配"} {
+	for _, want := range []string{"回落防护", "tunnel", "本机 tunnel 回落端口", "不限制 Host           -- 默认", "严格匹配回落域名", "允许子域名            -- 默认", "  2   严格匹配"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("output missing %q: %q", want, out.String())
 		}
@@ -332,7 +332,7 @@ func TestFillGenerateSelectsSingBoxFallbackGuardConfig(t *testing.T) {
 	if !opts.SingBoxFallbackGuard || opts.SingBoxFallbackPort < domain.FallbackPortMin || opts.SingBoxFallbackPort > domain.FallbackPortMax || opts.SingBoxFallbackPort == opts.Port || opts.SingBoxFallbackHTTPDomain || opts.SingBoxFallbackExactDomain || opts.SimplifiedConfig {
 		t.Fatalf("generate options=%#v", opts)
 	}
-	for _, want := range []string{"回落防护", "direct 入站", "本机 direct 回落端口", "不限制 Host       -- 默认", "严格匹配回落域名", "允许子域名        -- 默认", "  2   严格匹配"} {
+	for _, want := range []string{"回落防护", "direct 入站", "本机 direct 回落端口", "不限制 Host           -- 默认", "严格匹配回落域名", "允许子域名            -- 默认", "  2   严格匹配"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("output missing %q: %q", want, out.String())
 		}
@@ -442,7 +442,7 @@ func TestSelectPublicAddressDefaultsToPhysicalInterface(t *testing.T) {
 	if got != "198.51.100.10" || externalCalled {
 		t.Fatalf("address=%q externalCalled=%v", got, externalCalled)
 	}
-	if !strings.Contains(out.String(), "物理网卡          -- 默认") {
+	if !strings.Contains(out.String(), "物理网卡              -- 默认") {
 		t.Fatalf("method menu=%q", out.String())
 	}
 }

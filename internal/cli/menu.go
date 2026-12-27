@@ -17,9 +17,9 @@ import (
 
 const proxyForgeHeaderRule = "╰──────────────────────────────────────────────"
 
-const menuDescriptionColumn = 18
+const menuDescriptionColumn = 22
 
-const menuStatusColumn = 20
+const menuStatusColumn = 18
 
 func (c *commandSet) menu(ctx context.Context) error {
 	for {
@@ -44,10 +44,13 @@ func (c *commandSet) menu(ctx context.Context) error {
 }
 
 func (c *commandSet) coreMenu(ctx context.Context, core string) error {
-	for {
+	draw := func() {
 		c.clearScreen()
 		c.printCoreMenu(ctx, core)
-		choice, err := c.chooseNumber("请选择", 0, 4, -1)
+	}
+	for {
+		draw()
+		choice, err := c.chooseMenuNumber("请选择", 0, 4, -1, draw)
 		if err != nil {
 			return err
 		}
@@ -92,36 +95,47 @@ func (c *commandSet) coreMenu(ctx context.Context, core string) error {
 }
 
 func (c *commandSet) serverConfigMenu(ctx context.Context, core string) error {
-	for {
+	draw := func() {
 		c.clearScreen()
 		c.printPageHeader(core, "服务端配置")
 		c.printModifyConfigCard(ctx, core)
+		c.printMenuSection("配置管理")
 		c.printMenuChoice("1", "生成/更新配置（完整覆盖现有配置，不合并原配置）")
-		c.printMenuChoice("2", "查看配置（显示当前 JSON，含敏感凭据）")
-		c.printMenuChoice("3", "修改配置（DNS、出站 IP、重置节点与 SNI 检测）")
-		c.printMenuChoice("4", "编辑配置（vim / nano / vi）")
-		c.printMenuChoice("5", "日志级别（调整内核日志详细程度）")
-		c.printMenuChoice("6", "服务管理（启动、停止、状态与日志）")
-		c.printMenuChoice("7", "中转与落地配置（同端口按用户分流）")
-		maxChoice := 7
+		c.printMenuChoice("2", "修改配置（DNS、出站 IP、重置节点与 SNI 检测）")
+		fmt.Fprintln(c.out)
+		c.printMenuSection("运行维护")
+		c.printMenuChoice("3", "服务管理（启动、停止、状态与日志）")
+		c.printMenuChoice("4", "日志级别（调整内核日志详细程度）")
+		fmt.Fprintln(c.out)
+		c.printMenuSection("线路与账号")
+		c.printMenuChoice("5", "中转与落地配置（同端口按用户分流）")
 		if core == domain.CoreXray {
-			c.printMenuChoice("8", "专用运行用户（修复 systemd 的 nobody 安全警告）")
-			maxChoice = 8
+			c.printMenuChoice("6", "专用运行用户（修复 systemd 的 nobody 安全警告）")
 		}
-
-		c.printMenuChoice("0/q", "返回")
-		choice, err := c.chooseNumber("请选择", 0, maxChoice, 0)
+		fmt.Fprintln(c.out)
+		c.printMenuSection("快捷操作")
+		c.printMenuShortcut("v", "查看配置（显示当前 JSON，含敏感凭据）")
+		c.printMenuShortcut("e", "编辑配置（vim / nano / vi）")
+		c.printMenuExit("返回")
+	}
+	keys := []string{"1", "2", "3", "4", "5", "v", "e"}
+	if core == domain.CoreXray {
+		keys = append(keys, "6")
+	}
+	for {
+		draw()
+		choice, err := c.chooseMenuKey("请选择", keys, "", draw)
 		if err != nil {
 			return err
 		}
-		if choice == 0 {
+		if choice == "" {
 			return nil
 		}
 
 		c.clearScreen()
 		shouldPause := true
 		switch choice {
-		case 1:
+		case "1":
 			o := domain.GenerateOptions{}
 			err = c.app.CheckCoreInstalled(ctx, core)
 			if err == nil {
@@ -141,7 +155,7 @@ func (c *commandSet) serverConfigMenu(ctx context.Context, core string) error {
 				system.WriteDetail(c.out, "取消操作", "%s", "已取消生成服务端配置。")
 				continue
 			}
-		case 2:
+		case "v":
 			var b []byte
 			b, err = c.app.ServerConfig(core)
 			if err == nil {
@@ -156,23 +170,23 @@ func (c *commandSet) serverConfigMenu(ctx context.Context, core string) error {
 					fmt.Fprintln(c.out)
 				}
 			}
-		case 3:
+		case "2":
 			shouldPause = false
 			err = c.modifyConfigMenu(ctx, core)
-		case 4:
+		case "e":
 			err = c.editServerConfig(ctx, core)
-		case 5:
+		case "4":
 			err = c.logLevelMenu(ctx, core)
 			if errors.Is(err, errReturnToMenu) {
 				continue
 			}
-		case 6:
+		case "3":
 			shouldPause = false
 			err = c.serviceMenu(ctx, core)
-		case 7:
+		case "5":
 			shouldPause = false
 			err = c.linkMenu(ctx, core)
-		case 8:
+		case "6":
 			err = c.dedicatedXrayServiceUser(ctx)
 			if errors.Is(err, errReturnToMenu) {
 				continue
@@ -189,77 +203,95 @@ func (c *commandSet) serverConfigMenu(ctx context.Context, core string) error {
 		}
 	}
 }
-
 func (c *commandSet) modifyConfigMenu(ctx context.Context, core string) error {
 	for {
-		c.clearScreen()
-		c.printPageHeader(core, "修改配置")
-		c.printModifyConfigCard(ctx, core)
-		c.printMenuChoice("1", "访问控制（白名单、黑名单与仅允许白名单）")
 		tlsMode := false
+		hasFallback := c.coreHasFallback(core)
 		if c.app != nil {
 			if node, err := c.app.Store.Load(core); err == nil {
 				tlsMode = node.IsTLS()
 			}
 		}
-		if tlsMode {
-			c.printMenuChoice("2", "重置 UUID（保留 TLS 证书）")
-			c.printMenuChoice("3", "重新生成 TLS 证书（保留 UUID）")
-		} else {
-			c.printMenuChoice("2", "重置节点凭证（UUID、REALITY 密钥和 short ID；保留 SNI/target）")
-			c.printMenuChoice("3", "重置 SNI/target（保留节点凭证）")
-		}
-		c.printMenuChoice("4", "出站 IP（优先或仅使用 IPv4 / IPv6）")
-		maxChoice := 4
-		hasFallback := c.coreHasFallback(core)
+		dnsChoice := 5
 		if hasFallback {
-			c.printMenuChoice("5", "回落 IP（回落访问目标站的 IPv4 / IPv6）")
-			maxChoice = 5
-		}
-		maxChoice++
-		dnsChoice := maxChoice
-		c.printMenuChoice(strconv.Itoa(dnsChoice), "DNS 设置（系统 DNS、明文 DNS 或 DoH）")
-		sniChoice := 0
-		if !tlsMode {
-			maxChoice++
-			sniChoice = maxChoice
-			c.printMenuChoice(strconv.Itoa(sniChoice), "REALITY SNI 候选检测（重新测试，不修改配置）")
+			dnsChoice = 6
 		}
 		guardChoice := 0
 		if hasFallback && !tlsMode {
-			maxChoice++
-			guardChoice = maxChoice
-			c.printMenuChoice(strconv.Itoa(guardChoice), "回落防护设置（严格模式、HTTP Host 限制）")
+			guardChoice = dnsChoice + 1
 		}
-		c.printMenuChoice("0/q", "返回")
-		choice, err := c.chooseNumber("请选择", 0, maxChoice, 0)
+		keys := []string{"1", "2", "3", "4"}
+		if hasFallback {
+			keys = append(keys, "5")
+		}
+		keys = append(keys, strconv.Itoa(dnsChoice))
+		if guardChoice > 0 {
+			keys = append(keys, strconv.Itoa(guardChoice))
+		}
+		if !tlsMode {
+			keys = append(keys, "t")
+		}
+		draw := func() {
+			c.clearScreen()
+			c.printPageHeader(core, "修改配置")
+			c.printModifyConfigCard(ctx, core)
+			c.printMenuSection("访问与凭据")
+			c.printMenuChoice("1", "访问控制（白名单、黑名单与仅允许白名单）")
+			if tlsMode {
+				c.printMenuChoice("2", "重置 UUID（保留 TLS 证书）")
+				c.printMenuChoice("3", "重新生成 TLS 证书（保留 UUID）")
+			} else {
+				c.printMenuChoice("2", "重置节点凭证（UUID、REALITY 密钥和 short ID；保留 SNI/target）")
+				c.printMenuChoice("3", "重置 SNI/target（保留节点凭证）")
+			}
+			fmt.Fprintln(c.out)
+			c.printMenuSection("网络设置")
+			c.printMenuChoice("4", "出站 IP（优先或仅使用 IPv4 / IPv6）")
+			if hasFallback {
+				c.printMenuChoice("5", "回落 IP（回落访问目标站的 IPv4 / IPv6）")
+			}
+			c.printMenuChoice(strconv.Itoa(dnsChoice), "DNS 设置（系统 DNS、明文 DNS 或 DoH）")
+			if guardChoice > 0 {
+				fmt.Fprintln(c.out)
+				c.printMenuSection("回落防护")
+				c.printMenuChoice(strconv.Itoa(guardChoice), "回落防护设置（严格模式、HTTP Host 限制）")
+			}
+			if !tlsMode {
+				fmt.Fprintln(c.out)
+				c.printMenuSection("快捷操作")
+				c.printMenuShortcut("t", "REALITY SNI 候选检测（重新测试，不修改配置）")
+			}
+			c.printMenuExit("返回")
+		}
+		draw()
+		choice, err := c.chooseMenuKey("请选择", keys, "", draw)
 		if err != nil {
 			return err
 		}
-		if choice == 0 {
+		if choice == "" {
 			return nil
 		}
 
 		c.clearScreen()
 		shouldPause := true
 		switch {
-		case choice == 1:
+		case choice == "1":
 			shouldPause = false
 			err = c.accessPolicyMenu(ctx, core)
-		case choice == 2:
+		case choice == "2":
 			err = c.resetChoice(ctx, core, 2)
-		case choice == 3:
+		case choice == "3":
 			err = c.resetChoice(ctx, core, 1)
-		case choice == 4:
+		case choice == "4":
 			err = c.outboundIPMenu(ctx, core)
-		case hasFallback && choice == 5:
+		case hasFallback && choice == "5":
 			err = c.fallbackIPMenu(ctx, core)
-		case choice == guardChoice:
+		case choice == strconv.Itoa(guardChoice) && guardChoice > 0:
 			shouldPause = false
 			err = c.fallbackGuardMenu(ctx, core)
-		case choice == dnsChoice:
+		case choice == strconv.Itoa(dnsChoice):
 			err = c.dnsSettingsMenu(ctx, core)
-		case choice == sniChoice:
+		case choice == "t":
 			shouldPause = false
 			err = c.retestSNICandidates(ctx, core)
 		}
@@ -277,17 +309,21 @@ func (c *commandSet) modifyConfigMenu(ctx context.Context, core string) error {
 		}
 	}
 }
-
 func (c *commandSet) selectCore(ctx context.Context) (string, bool, error) {
-	for {
+	draw := func() {
 		c.clearScreen()
 		c.printProxyForgeHeader()
+		c.printMenuSection("选择内核")
 		c.printMenuStatusChoice("1", "Xray-core", c.coreInstalled(ctx, domain.CoreXray))
 		c.printMenuStatusChoice("2", "sing-box", c.coreInstalled(ctx, domain.CoreSingBox))
-		fmt.Fprint(c.out, "\n\n")
+		fmt.Fprintln(c.out)
+		c.printMenuSection("维护")
 		c.printMenuChoice("3", "清理全部卸载残留（两个原生内核均已卸载后使用）")
-		c.printMenuChoice("0/q", "退出")
-		choice, err := c.chooseNumber("请选择", 0, 3, 1)
+		c.printMenuExit("退出（Ctrl+C）")
+	}
+	for {
+		draw()
+		choice, err := c.chooseMenuNumber("请选择", 0, 3, 1, draw)
 		if err != nil {
 			return "", false, err
 		}
@@ -324,11 +360,14 @@ func (c *commandSet) coreInstalled(ctx context.Context, core string) bool {
 func (c *commandSet) printCoreMenu(ctx context.Context, core string) {
 	c.printPageHeader(core)
 	c.printCoreStatusCard(ctx, core)
+	c.printMenuSection("常用")
 	c.printMenuChoice("1", "安装/升级（安装内核或升级版本）")
 	c.printMenuChoice("2", "服务端配置（生成、修改、查看与服务管理）")
 	c.printMenuChoice("3", "客户端配置（显示普通节点或中转节点配置）")
+	fmt.Fprintln(c.out)
+	c.printMenuSection("维护")
 	c.printMenuChoice("4", "卸载并清理（删除内核和数据，已卸载时仍会清理）")
-	c.printMenuChoice("0/q", "返回")
+	c.printMenuExit("返回")
 }
 
 func (c *commandSet) printModifyConfigCard(ctx context.Context, core string) {
@@ -606,6 +645,15 @@ func (c *commandSet) printPageHeader(parts ...string) {
 	fmt.Fprintln(c.out)
 }
 
+func (c *commandSet) printMenuSection(label string) {
+	label = strings.TrimSpace(label)
+	if label == "" {
+		return
+	}
+	fmt.Fprintln(c.out, system.Style(c.out, system.StyleBoldOrange, label))
+	fmt.Fprintln(c.out)
+}
+
 func (c *commandSet) printMenuChoice(key, label string) {
 	title, description := splitMenuChoiceLabel(label)
 	var line strings.Builder
@@ -618,6 +666,14 @@ func (c *commandSet) printMenuChoice(key, label string) {
 		fmt.Fprintf(&line, "%s-- %s", strings.Repeat(" ", padding), description)
 	}
 	fmt.Fprintln(c.out, line.String())
+}
+
+func (c *commandSet) printMenuShortcut(key, label string) {
+	c.printMenuChoice(key, label)
+}
+
+func (c *commandSet) printMenuExit(label string) {
+	fmt.Fprintf(c.out, "\n  %-3s %s\n\n", "0/q", strings.TrimSpace(label))
 }
 
 func (c *commandSet) printMenuStatusChoice(key, title string, installed bool) {

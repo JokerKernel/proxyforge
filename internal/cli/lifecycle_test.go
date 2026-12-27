@@ -123,7 +123,7 @@ func TestInstallConfirmationDescribesSystemChanges(t *testing.T) {
 	for _, want := range []string{
 		"操作确认：安装/升级内核", "目标内核：sing-box", "安装版本：最新稳定版", "将执行：", "配置保护：", "安全确认：",
 		"安装或升级 sing-box", "内核二进制", "systemd unit", "现有配置会先备份",
-		"确认操作？[Y/1=确认，Q/0=返回]",
+		"确认操作？(y/N，0/q 返回)",
 	} {
 		if !ok || !strings.Contains(out.String(), want) {
 			t.Fatalf("confirmed=%v output missing %q: %q", ok, want, out.String())
@@ -182,7 +182,7 @@ func TestInstallPageSelectsTargetForBothCores(t *testing.T) {
 				// Inspect the last page before confirmation, so stale targets
 				// displayed on an earlier page cannot satisfy the assertion.
 				page := out.String()[strings.LastIndex(out.String(), "╭─ 当前内核"):]
-				for _, want := range []string{"版本号", "尚未安装", "安装渠道", tt.target, "1   安装/更新", "2   选择版本\n", "3   指定版本"} {
+				for _, want := range []string{"版本号", "尚未安装", "安装渠道", tt.target, "1   安装/更新", "2   选择版本", "3   指定版本"} {
 					if !strings.Contains(page, want) {
 						t.Fatalf("page missing %q: %q", want, page)
 					}

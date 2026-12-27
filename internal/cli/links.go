@@ -333,37 +333,48 @@ func (c *commandSet) readLandingPeerInput(path string, fromStdin bool) (domain.L
 
 func (c *commandSet) linkMenu(ctx context.Context, core string) error {
 	for {
-		c.clearScreen()
-		c.printPageHeader(core, "中转与落地线路")
 		node, err := c.app.Store.Load(core)
 		if err != nil {
 			return err
 		}
-		c.printLinkStatusCard(node)
-		c.printMenuChoice("1", "添加中转线路（专用用户流量转发到远程落地）")
-		c.printMenuChoice("2", "管理中转线路")
-		c.printMenuChoice("3", "创建落地接入（允许中转机连接本机）")
-		c.printMenuChoice("4", "管理落地接入")
-		c.printMenuChoice("5", "查看流量关系")
-		c.printMenuChoice("0/q", "返回")
-		choice, err := c.chooseNumber("请选择", 0, 5, 0)
-		if err != nil || choice == 0 {
+		draw := func() {
+			c.clearScreen()
+			c.printPageHeader(core, "中转与落地线路")
+			c.printLinkStatusCard(node)
+			c.printMenuSection("中转线路")
+			c.printMenuChoice("1", "添加中转线路（专用用户流量转发到远程落地）")
+			c.printMenuChoice("2", "管理中转线路")
+			fmt.Fprintln(c.out)
+			c.printMenuSection("落地接入")
+			c.printMenuChoice("3", "创建落地接入（允许中转机连接本机）")
+			c.printMenuChoice("4", "管理落地接入")
+			fmt.Fprintln(c.out)
+			c.printMenuSection("快捷操作")
+			c.printMenuShortcut("v", "查看流量关系")
+			c.printMenuExit("返回")
+		}
+		draw()
+		choice, err := c.chooseMenuKey("请选择", []string{"1", "2", "3", "4", "v"}, "", draw)
+		if err != nil {
 			return err
+		}
+		if choice == "" {
+			return nil
 		}
 		c.clearScreen()
 		shouldPause := true
 		switch choice {
-		case 1:
+		case "1":
 			err = c.addRelayInteractive(ctx, core)
-		case 2:
+		case "2":
 			shouldPause = false
 			err = c.manageRelayInteractive(ctx, core)
-		case 3:
+		case "3":
 			err = c.addLandingInteractive(ctx, core)
-		case 4:
+		case "4":
 			shouldPause = false
 			err = c.manageLandingInteractive(ctx, core)
-		case 5:
+		case "v":
 			err = c.printLinkGraph(core)
 		}
 		if errors.Is(err, errReturnToMenu) {
@@ -506,18 +517,25 @@ func landingProtocolLabel(security string) string {
 
 func (c *commandSet) addLandingInteractive(ctx context.Context, core string) error {
 	for {
-		c.clearScreen()
-		c.printPageHeader(core, "创建落地接入")
 		node, err := c.app.Store.Load(core)
 		if err != nil {
 			return err
 		}
-		c.printMenuChoice("1", fmt.Sprintf("使用当前协议（%s，复用端口 %d）", landingProtocolLabel(node.Security), node.Port))
-		c.printMenuChoice("2", "创建 VLESS + RAW + TLS + Vision（随机高位独立端口）")
-		c.printMenuChoice("0/q", "返回")
-		protocolChoice, err := c.chooseNumberCancelable("请选择落地接入协议", 1, 2, 1)
+		draw := func() {
+			c.clearScreen()
+			c.printPageHeader(core, "创建落地接入")
+			c.printMenuSection("选择落地接入协议")
+			c.printMenuChoice("1", fmt.Sprintf("使用当前协议（%s，复用端口 %d）", landingProtocolLabel(node.Security), node.Port))
+			c.printMenuChoice("2", "创建 VLESS + RAW + TLS + Vision（随机高位独立端口）")
+			c.printMenuExit("返回")
+		}
+		draw()
+		protocolChoice, err := c.chooseMenuNumber("请选择落地接入协议", 0, 2, 1, draw)
 		if err != nil {
 			return err
+		}
+		if protocolChoice == 0 {
+			return errReturnToMenu
 		}
 		name, err := c.askDefaultCancelable("接入名称", nextLandingAccessName(node))
 		if errors.Is(err, errReturnToMenu) {
@@ -585,14 +603,21 @@ func nextLandingAccessName(node domain.NodeSpec) string {
 
 func (c *commandSet) addRelayInteractive(ctx context.Context, core string) error {
 	for {
-		c.clearScreen()
-		c.printPageHeader(core, "添加中转线路")
-		c.printMenuChoice("1", "打开临时编辑文件并粘贴连接文本（推荐）")
-		c.printMenuChoice("2", "手动输入落地连接信息")
-		c.printMenuChoice("0/q", "返回")
-		choice, err := c.chooseNumberCancelable("请选择落地信息来源", 1, 2, 1)
+		draw := func() {
+			c.clearScreen()
+			c.printPageHeader(core, "添加中转线路")
+			c.printMenuSection("选择落地信息来源")
+			c.printMenuChoice("1", "打开临时编辑文件并粘贴连接文本（推荐）")
+			c.printMenuChoice("2", "手动输入落地连接信息")
+			c.printMenuExit("返回")
+		}
+		draw()
+		choice, err := c.chooseMenuNumber("请选择落地信息来源", 0, 2, 1, draw)
 		if err != nil {
 			return err
+		}
+		if choice == 0 {
+			return errReturnToMenu
 		}
 		var peer domain.LandingPeer
 		if choice == 1 {
@@ -706,8 +731,10 @@ func (c *commandSet) askLandingPeer() (domain.LandingPeer, error) {
 	if err != nil {
 		return peer, err
 	}
+	c.printMenuSection("选择落地内核")
 	c.printMenuChoice("1", "Xray-core")
 	c.printMenuChoice("2", "sing-box")
+	c.printMenuExit("返回")
 	coreChoice, err := c.chooseNumberCancelable("请选择落地内核", 1, 2, 1)
 	if err != nil {
 		return peer, err
@@ -716,8 +743,10 @@ func (c *commandSet) askLandingPeer() (domain.LandingPeer, error) {
 	if coreChoice == 2 {
 		peer.Core = domain.CoreSingBox
 	}
+	c.printMenuSection("选择落地安全协议")
 	c.printMenuChoice("1", "VLESS + RAW + REALITY + Vision")
 	c.printMenuChoice("2", "VLESS + RAW + TLS + Vision")
+	c.printMenuExit("返回")
 	securityChoice, err := c.chooseNumberCancelable("请选择落地安全协议", 1, 2, 1)
 	if err != nil {
 		return peer, err
@@ -780,24 +809,30 @@ func (c *commandSet) manageRelayInteractive(ctx context.Context, core string) er
 			return err
 		}
 		items := node.RelayLinks
-		c.clearScreen()
-		c.printPageHeader(core, "管理中转线路")
 		if len(items) == 0 {
+			c.clearScreen()
+			c.printPageHeader(core, "管理中转线路")
 			fmt.Fprintln(c.out, "尚未配置中转线路。")
 			c.pauseForMenu()
 			return errReturnToMenu
 		}
-		c.printLinkStatusCard(node)
-		for i, item := range items {
-			userName := item.UserName
-			if userName == "" {
-				userName = item.Name
+		draw := func() {
+			c.clearScreen()
+			c.printPageHeader(core, "管理中转线路")
+			c.printLinkStatusCard(node)
+			c.printMenuSection("中转线路列表")
+			for i, item := range items {
+				userName := item.UserName
+				if userName == "" {
+					userName = item.Name
+				}
+				title := fmt.Sprintf("%s · %s · %s:%d", userName, domain.RelayOutboundTag(item.Name), item.Upstream.Server, item.Upstream.Port)
+				c.printMenuBadgeChoice(strconv.Itoa(i+1), title, "["+enabledLabel(item.Enabled)+"]")
 			}
-			title := fmt.Sprintf("%s · %s · %s:%d", userName, domain.RelayOutboundTag(item.Name), item.Upstream.Server, item.Upstream.Port)
-			c.printMenuBadgeChoice(strconv.Itoa(i+1), title, "["+enabledLabel(item.Enabled)+"]")
+			c.printMenuExit("返回")
 		}
-		c.printMenuChoice("0/q", "返回")
-		selectedNumber, err := c.chooseNumber("请选择中转线路", 0, len(items), 1)
+		draw()
+		selectedNumber, err := c.chooseMenuNumber("请选择中转线路", 0, len(items), 1, draw)
 		if err != nil {
 			return err
 		}
@@ -826,22 +861,30 @@ func (c *commandSet) manageRelayDetails(ctx context.Context, core, name string) 
 		if selected == nil {
 			return nil
 		}
-		c.clearScreen()
-		c.printPageHeader(core, "管理中转线路", domain.RelayOutboundTag(name))
-		c.printRelayLinkCard(*selected)
-		c.printMenuChoice("1", "导出客户端配置")
-		c.printMenuChoice("2", "测试落地 TCP 连通性")
-		c.printMenuChoice("3", "粘贴新的落地连接文本")
-		c.printMenuChoice("4", "轮换中转客户端 UUID")
-		if selected.Enabled {
-			c.printMenuChoice("5", "停用线路")
-		} else {
-			c.printMenuChoice("5", "启用线路")
+		draw := func() {
+			c.clearScreen()
+			c.printPageHeader(core, "管理中转线路", domain.RelayOutboundTag(name))
+			c.printRelayLinkCard(*selected)
+			c.printMenuSection("客户端与测试")
+			c.printMenuChoice("1", "导出客户端配置")
+			c.printMenuChoice("2", "测试落地 TCP 连通性")
+			fmt.Fprintln(c.out)
+			c.printMenuSection("线路维护")
+			c.printMenuChoice("3", "粘贴新的落地连接文本")
+			c.printMenuChoice("4", "轮换中转客户端 UUID")
+			if selected.Enabled {
+				c.printMenuChoice("5", "停用线路")
+			} else {
+				c.printMenuChoice("5", "启用线路")
+			}
+			c.printMenuChoice("6", "删除线路")
+			fmt.Fprintln(c.out)
+			c.printMenuSection("访问控制")
+			c.printMenuChoice("7", "访问控制（仅作用于本线路）")
+			c.printMenuExit("返回")
 		}
-		c.printMenuChoice("6", "删除线路")
-		c.printMenuChoice("7", "访问控制（仅作用于本线路）")
-		c.printMenuChoice("0/q", "返回")
-		choice, err := c.chooseNumber("请选择", 0, 7, 0)
+		draw()
+		choice, err := c.chooseMenuNumber("请选择", 0, 7, 0, draw)
 		if err != nil || choice == 0 {
 			return err
 		}
@@ -912,28 +955,34 @@ func (c *commandSet) manageLandingInteractive(ctx context.Context, core string) 
 			return err
 		}
 		items := node.LandingAccesses
-		c.clearScreen()
-		c.printPageHeader(core, "管理落地接入")
 		if len(items) == 0 {
+			c.clearScreen()
+			c.printPageHeader(core, "管理落地接入")
 			fmt.Fprintln(c.out, "尚未配置落地接入。")
 			c.pauseForMenu()
 			return errReturnToMenu
 		}
-		c.printLinkStatusCard(node)
-		for i, item := range items {
-			title := item.Name
-			if item.UserName != "" && item.UserName != item.Name {
-				title += " · " + item.UserName
+		draw := func() {
+			c.clearScreen()
+			c.printPageHeader(core, "管理落地接入")
+			c.printLinkStatusCard(node)
+			c.printMenuSection("落地接入列表")
+			for i, item := range items {
+				title := item.Name
+				if item.UserName != "" && item.UserName != item.Name {
+					title += " · " + item.UserName
+				}
+				if !item.UsesPrimaryInbound() {
+					title += fmt.Sprintf(" · TLS :%d", item.Port)
+				} else {
+					title += " · 当前 " + strings.ToUpper(domain.NormalizeLandingSecurity(node.Security))
+				}
+				c.printMenuBadgeChoice(strconv.Itoa(i+1), title, "["+enabledLabel(item.Enabled)+"]")
 			}
-			if !item.UsesPrimaryInbound() {
-				title += fmt.Sprintf(" · TLS :%d", item.Port)
-			} else {
-				title += " · 当前 " + strings.ToUpper(domain.NormalizeLandingSecurity(node.Security))
-			}
-			c.printMenuBadgeChoice(strconv.Itoa(i+1), title, "["+enabledLabel(item.Enabled)+"]")
+			c.printMenuExit("返回")
 		}
-		c.printMenuChoice("0/q", "返回")
-		selectedNumber, err := c.chooseNumber("请选择落地接入", 0, len(items), 1)
+		draw()
+		selectedNumber, err := c.chooseMenuNumber("请选择落地接入", 0, len(items), 1, draw)
 		if err != nil {
 			return err
 		}
@@ -962,19 +1011,25 @@ func (c *commandSet) manageLandingDetails(ctx context.Context, core, name string
 		if selected == nil {
 			return nil
 		}
-		c.clearScreen()
-		c.printPageHeader(core, "管理落地接入", name)
-		c.printLandingAccessCard(*selected)
-		c.printMenuChoice("1", "显示可复制的落地连接文本")
-		c.printMenuChoice("2", "轮换接入 UUID")
-		if selected.Enabled {
-			c.printMenuChoice("3", "停用接入")
-		} else {
-			c.printMenuChoice("3", "启用接入")
+		draw := func() {
+			c.clearScreen()
+			c.printPageHeader(core, "管理落地接入", name)
+			c.printLandingAccessCard(*selected)
+			c.printMenuSection("连接信息")
+			c.printMenuChoice("1", "显示可复制的落地连接文本")
+			fmt.Fprintln(c.out)
+			c.printMenuSection("接入维护")
+			c.printMenuChoice("2", "轮换接入 UUID")
+			if selected.Enabled {
+				c.printMenuChoice("3", "停用接入")
+			} else {
+				c.printMenuChoice("3", "启用接入")
+			}
+			c.printMenuChoice("4", "删除接入")
+			c.printMenuExit("返回")
 		}
-		c.printMenuChoice("4", "删除接入")
-		c.printMenuChoice("0/q", "返回")
-		choice, err := c.chooseNumber("请选择", 0, 4, 0)
+		draw()
+		choice, err := c.chooseMenuNumber("请选择", 0, 4, 0, draw)
 		if err != nil || choice == 0 {
 			return err
 		}

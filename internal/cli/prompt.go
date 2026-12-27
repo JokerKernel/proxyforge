@@ -15,42 +15,63 @@ type confirmationSection struct {
 	items []string
 }
 
+// isReturnChoice matches ServerTool's shared navigation input: 0, q, exit and
+// 返回 all return to the previous page or menu (case-insensitive, trimmed).
+func isReturnChoice(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "0", "q", "exit", "返回":
+		return true
+	default:
+		return false
+	}
+}
+
+func (c *commandSet) printPrompt(prompt string) {
+	prompt = strings.TrimSpace(prompt)
+	if strings.HasSuffix(prompt, ":") {
+		prompt = strings.TrimSuffix(prompt, ":") + "："
+	} else if !strings.HasSuffix(prompt, "：") {
+		prompt += "："
+	}
+	fmt.Fprint(c.out, system.Style(c.out, system.StyleBoldOrange, "❯ ")+system.Style(c.out, system.StyleBold, prompt)+" ")
+}
+
 func (c *commandSet) chooseNumber(label string, min, max, def int) (int, error) {
-	return c.chooseNumberInput(label, min, max, def, false)
+	return c.chooseNumberInput(label, min, max, def, false, nil)
 }
 
 func (c *commandSet) chooseNumberCancelable(label string, min, max, def int) (int, error) {
-	return c.chooseNumberInput(label, min, max, def, true)
+	return c.chooseNumberInput(label, min, max, def, true, nil)
 }
 
-func (c *commandSet) chooseNumberInput(label string, min, max, def int, cancelable bool) (int, error) {
+// chooseMenuNumber redraws the owning page when an interactive menu receives
+// invalid input, matching the shared ServerTool interaction model.
+func (c *commandSet) chooseMenuNumber(label string, min, max, def int, draw func()) (int, error) {
+	return c.chooseNumberInput(label, min, max, def, false, draw)
+}
+
+func (c *commandSet) chooseNumberInput(label string, min, max, def int, cancelable bool, draw func()) (int, error) {
 	invalidShown := false
-	firstPrompt := true
-	prompt := "❯ 请选择"
-	if detailStart := strings.Index(label, "（"); detailStart >= 0 {
-		prompt += label[detailStart:]
-	}
+	prompt := strings.TrimSpace(label)
 	for {
-		if firstPrompt {
-			fmt.Fprintln(c.out)
-			firstPrompt = false
-		}
+		display := prompt
 		if def >= min && def <= max {
-			fmt.Fprintf(c.out, "%s [%d]：", prompt, def)
-		} else {
-			fmt.Fprintf(c.out, "%s：", prompt)
+			display = fmt.Sprintf("%s [%d]", prompt, def)
 		}
+		c.printPrompt(display)
 		line, err := c.reader.ReadString('\n')
 		if err != nil && len(line) == 0 {
 			return 0, err
 		}
 		pasted := c.discardBufferedInput()
 		value := strings.TrimSpace(line)
-		if cancelable && (strings.EqualFold(value, "q") || (value == "0" && min > 0)) {
-			return 0, errReturnToMenu
-		}
-		if strings.EqualFold(value, "q") && min == 0 {
-			return 0, nil
+		if isReturnChoice(value) {
+			if min == 0 {
+				return 0, nil
+			}
+			if cancelable {
+				return 0, errReturnToMenu
+			}
 		}
 		if value == "" && def >= min && def <= max {
 			return def, nil
@@ -59,22 +80,29 @@ func (c *commandSet) chooseNumberInput(label string, min, max, def int, cancelab
 		if parseErr == nil && choice >= min && choice <= max {
 			return choice, nil
 		}
-		if c.interactiveUI() {
-			eraseChoiceRetry(c.out)
+		if c.interactiveUI() && draw != nil {
+			draw()
+			message := "无效选项，请重新输入"
+			if pasted {
+				message = "检测到粘贴了多行内容，已忽略多余输入。"
+			}
+			fmt.Fprintln(c.out, system.Style(c.out, system.StyleYellow, message))
+			continue
 		}
 		if pasted {
-			fmt.Fprintln(c.out, "检测到粘贴了多行内容，已忽略多余输入。")
-			invalidShown = true
+			if !invalidShown {
+				fmt.Fprintln(c.out, "检测到粘贴了多行内容，已忽略多余输入。")
+				invalidShown = true
+			}
 			continue
 		}
 		if value == "" || invalidShown {
 			continue
 		}
-		if cancelable {
-			fmt.Fprintf(c.out, "无效选择，请输入 %d 到 %d 之间的数字，或输入 q/0 返回上级菜单。\n", min, max)
-		} else {
-			fmt.Fprintf(c.out, "无效选择，请输入 %d 到 %d 之间的数字。\n", min, max)
+		if c.interactiveUI() {
+			eraseChoiceRetry(c.out)
 		}
+		fmt.Fprintln(c.out, "无效选项，请重新输入")
 		invalidShown = true
 	}
 }
@@ -83,23 +111,94 @@ func eraseChoiceRetry(w io.Writer) {
 	fmt.Fprint(w, "\033[1A\r\033[2K")
 }
 
+// chooseMenuKey reads a menu choice that may mix numbered primary actions and
+// letter shortcuts. Empty input is accepted only when a default key is given;
+// 0/q/exit/返回 returns an empty key to the caller.
+func (c *commandSet) chooseMenuKey(label string, keys []string, def string, draw func()) (string, error) {
+	allowed := make(map[string]string, len(keys))
+	for _, key := range keys {
+		normalized := strings.ToLower(strings.TrimSpace(key))
+		if normalized != "" {
+			allowed[normalized] = normalized
+		}
+	}
+	def = strings.ToLower(strings.TrimSpace(def))
+	if _, ok := allowed[def]; !ok {
+		def = ""
+	}
+	invalidShown := false
+	for {
+		display := strings.TrimSpace(label)
+		if def != "" {
+			display = fmt.Sprintf("%s [%s]", display, def)
+		}
+		c.printPrompt(display)
+		line, err := c.reader.ReadString('\n')
+		if err != nil && len(line) == 0 {
+			return "", err
+		}
+		pasted := c.discardBufferedInput()
+		value := strings.TrimSpace(line)
+		if isReturnChoice(value) {
+			return "", nil
+		}
+		if value == "" {
+			if def != "" {
+				return def, nil
+			}
+			if pasted && !invalidShown {
+				fmt.Fprintln(c.out, "检测到粘贴了多行内容，已忽略多余输入。")
+				invalidShown = true
+			}
+			continue
+		}
+		if key, ok := allowed[strings.ToLower(value)]; ok {
+			return key, nil
+		}
+		if c.interactiveUI() && draw != nil {
+			draw()
+			message := "无效选项，请重新输入"
+			if pasted {
+				message = "检测到粘贴了多行内容，已忽略多余输入。"
+			}
+			fmt.Fprintln(c.out, system.Style(c.out, system.StyleYellow, message))
+			continue
+		}
+		if pasted {
+			if !invalidShown {
+				fmt.Fprintln(c.out, "检测到粘贴了多行内容，已忽略多余输入。")
+				invalidShown = true
+			}
+			continue
+		}
+		if invalidShown {
+			continue
+		}
+		if c.interactiveUI() {
+			eraseChoiceRetry(c.out)
+		}
+		fmt.Fprintln(c.out, "无效选项，请重新输入")
+		invalidShown = true
+	}
+}
+
 func (c *commandSet) printMenuError(err error) {
 	system.WriteDetail(c.errOut, "操作失败", "%v", err)
 }
 
 func (c *commandSet) askDefaultCancelable(label, def string) (string, error) {
+	display := strings.TrimSpace(label)
 	if def != "" {
-		fmt.Fprintf(c.out, "%s [%s]: ", label, def)
-	} else {
-		fmt.Fprintf(c.out, "%s: ", label)
+		display += " [" + def + "]"
 	}
+	c.printPrompt(display)
 	line, err := c.reader.ReadString('\n')
 	c.discardBufferedInput()
 	if err != nil && len(line) == 0 {
 		return "", err
 	}
 	v := strings.TrimSpace(line)
-	if strings.EqualFold(v, "q") || v == "0" {
+	if isReturnChoice(v) {
 		return "", errReturnToMenu
 	}
 	if v != "" {
@@ -140,40 +239,45 @@ func (c *commandSet) printConfirmationPanel(title string, details []string, sect
 
 func (c *commandSet) confirmInput(message string, defaultYes bool) (bool, error) {
 	fmt.Fprintln(c.out, strings.TrimSpace(message))
+	prompt := "确认操作？(y/N，0/q 返回)"
+	if defaultYes {
+		prompt = "确认操作？(Y/n，0/q 返回)"
+	}
 	invalidShown := false
 	for {
-		if defaultYes {
-			fmt.Fprint(c.out, "确认操作？[Y/1=确认，Q/0=返回，回车=确认]： ")
-		} else {
-			fmt.Fprint(c.out, "确认操作？[Y/1=确认，Q/0=返回]： ")
-		}
+		c.printPrompt(prompt)
 		line, err := c.reader.ReadString('\n')
 		if err != nil && len(line) == 0 {
 			return false, err
 		}
 		pasted := c.discardBufferedInput()
 		value := strings.TrimSpace(line)
-		if strings.EqualFold(value, "q") || value == "0" {
+		if isReturnChoice(value) {
 			return false, errReturnToMenu
 		}
-		if defaultYes && value == "" {
+		switch strings.ToLower(value) {
+		case "yes", "y":
 			return true, nil
-		}
-		if strings.EqualFold(value, "yes") || strings.EqualFold(value, "y") || value == "1" {
-			return true, nil
+		case "", "n", "no":
+			if defaultYes && value == "" {
+				return true, nil
+			}
+			return false, nil
 		}
 		if c.interactiveUI() {
 			eraseChoiceRetry(c.out)
 		}
 		if pasted {
-			fmt.Fprintln(c.out, "检测到粘贴了多行内容，已忽略多余输入。")
-			invalidShown = true
+			if !invalidShown {
+				fmt.Fprintln(c.out, "检测到粘贴了多行内容，已忽略多余输入。")
+				invalidShown = true
+			}
 			continue
 		}
-		if value == "" || invalidShown {
+		if invalidShown {
 			continue
 		}
-		fmt.Fprintln(c.out, "输入无效，请输入 yes/y 或 1 确认，或输入 q/0 返回当前菜单。")
+		fmt.Fprintln(c.out, "请输入 y 或 n，或输入 0/q 返回")
 		invalidShown = true
 	}
 }
@@ -205,16 +309,18 @@ func clearTerminal(w io.Writer) {
 	// CSI 2 J clears the visible screen; CSI 3 J also clears saved scrollback.
 	// Both are needed for terminal frontends that otherwise retain every menu
 	// redraw and make one configuration appear several times.
-	fmt.Fprint(w, "\033[H\033[2J\033[3J")
+	fmt.Fprint(w, "\033[2J\033[H\033[3J")
 }
 
 func (c *commandSet) pauseForMenu() {
 	if !c.interactiveUI() {
 		return
 	}
-	fmt.Fprint(c.out, "\n按 Enter 返回菜单……")
+	fmt.Fprintln(c.out)
+	fmt.Fprint(c.out, system.Style(c.out, system.StyleDim, "按回车返回菜单…")+" ")
 	_, _ = c.reader.ReadString('\n')
 	c.discardBufferedInput()
+	fmt.Fprintln(c.out)
 }
 
 func (c *commandSet) discardBufferedInput() bool {

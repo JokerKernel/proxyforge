@@ -21,21 +21,29 @@ func (c *commandSet) fallbackIPMenu(ctx context.Context, core string) error {
 		if err != nil {
 			return err
 		}
-		c.clearScreen()
-		c.printPageHeader(core, "回落 IP")
-		fmt.Fprintf(c.out, "当前生效：%s\n\n", outboundIPDisplay(settings.Current))
 		defaultChoice := -1
 		for index, strategy := range settings.Strategies {
-			key := strconv.Itoa(index + 1)
-			label := outboundIPChoiceLabel(core, strategy)
 			if strategy == settings.Current {
-				label = "[当前] " + label
 				defaultChoice = index + 1
 			}
-			c.printMenuChoice(key, label)
 		}
-		c.printMenuChoice("0/q", "返回")
-		choice, err := c.chooseNumber("请选择回落 IP", 0, len(settings.Strategies), defaultChoice)
+		draw := func() {
+			c.clearScreen()
+			c.printPageHeader(core, "回落 IP")
+			fmt.Fprintf(c.out, "当前生效：%s\n\n", outboundIPDisplay(settings.Current))
+			c.printMenuSection("选择回落策略")
+			for index, strategy := range settings.Strategies {
+				key := strconv.Itoa(index + 1)
+				label := outboundIPChoiceLabel(core, strategy)
+				if strategy == settings.Current {
+					label = "[当前] " + label
+				}
+				c.printMenuChoice(key, label)
+			}
+			c.printMenuExit("返回")
+		}
+		draw()
+		choice, err := c.chooseMenuNumber("请选择回落 IP", 0, len(settings.Strategies), defaultChoice, draw)
 		if err != nil {
 			return err
 		}

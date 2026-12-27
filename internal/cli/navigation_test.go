@@ -30,26 +30,26 @@ func TestMenusReturnToImmediateParentWithoutExtraPause(t *testing.T) {
 		{name: "install channel", choices: "1 2 BACK BACK BACK"},
 		{name: "install version", choices: "1 3 BACK BACK BACK"},
 		{name: "uninstall confirmation", choices: "4 BACK BACK"},
-		{name: "server view", choices: "2 2 ENTER BACK BACK", pauses: 1},
-		{name: "log confirmation", choices: "2 5 LOG_OTHER BACK BACK BACK BACK"},
-		{name: "log result", choices: "2 5 LOG_CURRENT ENTER BACK BACK BACK", pauses: 1},
-		{name: "DNS confirmation", choices: "2 3 5 DNS_OTHER BACK BACK BACK BACK BACK"},
-		{name: "outbound confirmation", choices: "2 3 4 OUT_OTHER BACK BACK BACK BACK BACK"},
-		{name: "outbound result", choices: "2 3 4 OUT_CURRENT ENTER BACK BACK BACK BACK", pauses: 1},
-		{name: "fallback confirmation", choices: "2 3 5 FALL_OTHER BACK BACK BACK BACK BACK", fallback: true},
-		{name: "access mode", choices: "2 3 1 1 BACK BACK BACK BACK BACK"},
-		{name: "access domain match", choices: "2 3 1 2 1 example.com BACK BACK BACK BACK BACK BACK BACK"},
-		{name: "access ports", choices: "2 3 1 2 1 example.com 1 BACK BACK BACK BACK BACK BACK BACK"},
-		{name: "SNI results", choices: "2 3 6 BACK BACK BACK BACK"},
+		{name: "server view", choices: "2 v ENTER BACK BACK", pauses: 1},
+		{name: "log confirmation", choices: "2 4 LOG_OTHER BACK BACK BACK BACK"},
+		{name: "log result", choices: "2 4 LOG_CURRENT ENTER BACK BACK BACK", pauses: 1},
+		{name: "DNS confirmation", choices: "2 2 5 DNS_OTHER BACK BACK BACK BACK BACK"},
+		{name: "outbound confirmation", choices: "2 2 4 OUT_OTHER BACK BACK BACK BACK BACK"},
+		{name: "outbound result", choices: "2 2 4 OUT_CURRENT ENTER BACK BACK BACK BACK", pauses: 1},
+		{name: "fallback confirmation", choices: "2 2 5 FALL_OTHER BACK BACK BACK BACK BACK", fallback: true},
+		{name: "access mode", choices: "2 2 1 1 BACK BACK BACK BACK BACK"},
+		{name: "access domain match", choices: "2 2 1 2 1 example.com BACK BACK BACK BACK BACK BACK BACK"},
+		{name: "access ports", choices: "2 2 1 2 1 example.com 1 BACK BACK BACK BACK BACK BACK BACK"},
+		{name: "SNI results", choices: "2 2 t BACK BACK BACK BACK"},
 		{name: "relay client format", choices: "3 3 1 BACK BACK BACK BACK"},
-		{name: "relay management export", choices: "2 7 2 1 1 BACK BACK BACK BACK BACK BACK"},
-		{name: "relay management confirmation", choices: "2 7 2 1 4 BACK BACK BACK BACK BACK BACK"},
-		{name: "relay access mode", choices: "2 7 2 1 7 1 BACK BACK BACK BACK BACK BACK BACK"},
-		{name: "relay access ports", choices: "2 7 2 1 7 2 1 example.com 1 BACK BACK BACK BACK BACK BACK BACK BACK BACK"},
-		{name: "landing management confirmation", choices: "2 7 4 1 2 BACK BACK BACK BACK BACK BACK"},
-		{name: "add landing name", choices: "2 7 3 1 BACK BACK BACK BACK BACK"},
-		{name: "add landing confirmation", choices: "2 7 3 1 new-access BACK BACK BACK BACK BACK"},
-		{name: "add relay form", choices: "2 7 1 2 BACK BACK BACK BACK BACK"},
+		{name: "relay management export", choices: "2 5 2 1 1 BACK BACK BACK BACK BACK BACK"},
+		{name: "relay management confirmation", choices: "2 5 2 1 4 BACK BACK BACK BACK BACK BACK"},
+		{name: "relay access mode", choices: "2 5 2 1 7 1 BACK BACK BACK BACK BACK BACK BACK"},
+		{name: "relay access ports", choices: "2 5 2 1 7 2 1 example.com 1 BACK BACK BACK BACK BACK BACK BACK BACK BACK"},
+		{name: "landing management confirmation", choices: "2 5 4 1 2 BACK BACK BACK BACK BACK BACK"},
+		{name: "add landing name", choices: "2 5 3 1 BACK BACK BACK BACK BACK"},
+		{name: "add landing confirmation", choices: "2 5 3 1 new-access BACK BACK BACK BACK BACK"},
+		{name: "add relay form", choices: "2 5 1 2 BACK BACK BACK BACK BACK"},
 	}
 	for _, core := range []string{domain.CoreXray, domain.CoreSingBox} {
 		for _, back := range []string{"0", "q", "Q"} {
@@ -127,7 +127,7 @@ func TestMenusReturnToImmediateParentWithoutExtraPause(t *testing.T) {
 					if err != nil || remaining != "parent-choice\n" {
 						t.Fatalf("wrong return depth, remaining=%q err=%v\n%s", remaining, err, out.String())
 					}
-					if got := strings.Count(out.String(), "按 Enter 返回菜单"); got != test.pauses {
+					if got := strings.Count(out.String(), "按回车返回菜单"); got != test.pauses {
 						t.Fatalf("unexpected pause count=%d want=%d\n%s", got, test.pauses, out.String())
 					}
 					if strings.Contains(out.String(), "操作失败") {
@@ -178,7 +178,7 @@ func TestNestedAddressAndSNIPickersReturnToTheirOptions(t *testing.T) {
 		for _, confirm := range []bool{false, true} {
 			t.Run(fmt.Sprintf("manual SNI/%s/confirmation=%t", back, confirm), func(t *testing.T) {
 				var out bytes.Buffer
-				sequence := "m\n"
+				sequence := "e\n"
 				if confirm {
 					sequence += "manual.example.com\n" + back + "\n"
 				}

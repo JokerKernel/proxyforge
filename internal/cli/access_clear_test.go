@@ -40,7 +40,7 @@ func TestAccessClearPreservesOtherListAndUpdatesModeAndRules(t *testing.T) {
 							if list == "black" {
 								choice = "3"
 							}
-							c.reader = bufio.NewReader(strings.NewReader(choice + "\n3\n1\n0\n0\n"))
+							c.reader = bufio.NewReader(strings.NewReader(choice + "\n3\ny\n0\n0\n"))
 							if err := c.accessPolicyMenu(context.Background(), core); err != nil {
 								t.Fatal(err)
 							}
@@ -100,7 +100,7 @@ func TestClearEmptyWhitelistPreservesWhitelistMode(t *testing.T) {
 			if err := c.app.SetAccessPolicy(context.Background(), core, domain.AccessPolicy{Mode: domain.AccessModeWhitelist}); err != nil {
 				t.Fatal(err)
 			}
-			c.reader = bufio.NewReader(strings.NewReader("2\n3\n0\n0\n"))
+			c.reader = bufio.NewReader(strings.NewReader("2\n3\ny\n0\n0\n"))
 			if err := c.accessPolicyMenu(context.Background(), core); err != nil {
 				t.Fatal(err)
 			}

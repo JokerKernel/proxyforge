@@ -75,7 +75,7 @@ func TestEditServerConfigOpensResolvedPathWithPreferredEditor(t *testing.T) {
 	var out bytes.Buffer
 	c := &commandSet{
 		app:    a,
-		reader: bufio.NewReader(strings.NewReader("4\n0\n")),
+		reader: bufio.NewReader(strings.NewReader("e\n0\n")),
 		out:    &out,
 		lookPath: func(name string) (string, error) {
 			if name == "vim" {
@@ -140,7 +140,7 @@ func TestEditServerConfigReopensAfterValidationFailure(t *testing.T) {
 	if strings.Count(calls, "sing-box check -c ") != 2 || strings.Count(calls, "systemctl restart sing-box.service") != 1 {
 		t.Fatalf("edit calls=%q", calls)
 	}
-	for _, want := range []string{"配置校验失败", "invalid json at line 7", "按 Enter 重新打开配置文件", "重新使用 vim 打开", "服务已重启并应用新配置"} {
+	for _, want := range []string{"配置校验失败", "invalid json at line 7", "按回车重新打开配置文件", "重新使用 vim 打开", "服务已重启并应用新配置"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("output missing %q: %q", want, out.String())
 		}
@@ -188,9 +188,9 @@ func TestXrayServerConfigMenuNumbersViewBeforeModify(t *testing.T) {
 	if err := c.serverConfigMenu(context.Background(), domain.CoreXray); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "2   查看配置") || !strings.Contains(out.String(), "3   修改配置") || !strings.Contains(out.String(), "4   编辑配置") ||
-		!strings.Contains(out.String(), "5   日志级别") || !strings.Contains(out.String(), "6   服务管理") ||
-		!strings.Contains(out.String(), "7   中转与落地配置") || !strings.Contains(out.String(), "8   专用运行用户") {
+	if !strings.Contains(out.String(), "v   查看配置") || !strings.Contains(out.String(), "2   修改配置") || !strings.Contains(out.String(), "e   编辑配置") ||
+		!strings.Contains(out.String(), "4   日志级别") || !strings.Contains(out.String(), "3   服务管理") ||
+		!strings.Contains(out.String(), "5   中转与落地配置") || !strings.Contains(out.String(), "6   专用运行用户") {
 		t.Fatalf("xray menu=%q", out.String())
 	}
 }

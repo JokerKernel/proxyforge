@@ -31,7 +31,7 @@ func TestServerConfigMenuShowsCurrentConfig(t *testing.T) {
 	}
 	var out, errOut bytes.Buffer
 	c := &commandSet{
-		app: a, reader: bufio.NewReader(strings.NewReader("2\n0\n")), out: &out, errOut: &errOut,
+		app: a, reader: bufio.NewReader(strings.NewReader("v\n0\n")), out: &out, errOut: &errOut,
 	}
 	if err := c.serverConfigMenu(context.Background(), domain.CoreSingBox); err != nil {
 		t.Fatal(err)
@@ -128,11 +128,11 @@ func TestRelayCardDisplay(t *testing.T) {
 
 func TestXrayServerConfigMenuOffersDedicatedServiceUser(t *testing.T) {
 	var xrayOut, singBoxOut bytes.Buffer
-	xrayMenu := &commandSet{reader: bufio.NewReader(strings.NewReader("3\n0\n0\n")), out: &xrayOut}
+	xrayMenu := &commandSet{reader: bufio.NewReader(strings.NewReader("2\n0\n0\n")), out: &xrayOut}
 	if err := xrayMenu.serverConfigMenu(context.Background(), domain.CoreXray); err != nil {
 		t.Fatal(err)
 	}
-	singBoxMenu := &commandSet{reader: bufio.NewReader(strings.NewReader("3\n0\n0\n")), out: &singBoxOut}
+	singBoxMenu := &commandSet{reader: bufio.NewReader(strings.NewReader("2\n0\n0\n")), out: &singBoxOut}
 	if err := singBoxMenu.serverConfigMenu(context.Background(), domain.CoreSingBox); err != nil {
 		t.Fatal(err)
 	}
@@ -198,6 +198,70 @@ func TestServerConfigGenerationRejectsMissingCoreBeforePrompts(t *testing.T) {
 	}
 }
 
+func TestCoreMenuAddsCategorySections(t *testing.T) {
+	var out bytes.Buffer
+	(&commandSet{out: &out}).printCoreMenu(context.Background(), domain.CoreXray)
+	got := out.String()
+	commonAt, maintenanceAt := strings.Index(got, "常用"), strings.Index(got, "维护")
+	uninstallAt := strings.Index(got, "4   卸载并清理")
+	if commonAt < 0 || maintenanceAt < 0 || commonAt >= uninstallAt || maintenanceAt >= uninstallAt {
+		t.Fatalf("core menu categories are missing or misplaced: %q", got)
+	}
+	if !strings.Contains(got, "4   卸载并清理            --") || !strings.Contains(got, "  0/q 返回") {
+		t.Fatalf("core menu layout=%q", got)
+	}
+}
+
+func TestServerConfigMenuUsesCategoriesAndShortcutKeys(t *testing.T) {
+	var out bytes.Buffer
+	c := &commandSet{reader: bufio.NewReader(strings.NewReader("0\n")), out: &out}
+	if err := c.serverConfigMenu(context.Background(), domain.CoreXray); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	for _, want := range []string{
+		"配置管理", "运行维护", "线路与账号", "快捷操作",
+		"1   生成/更新配置", "2   修改配置", "3   服务管理", "4   日志级别",
+		"5   中转与落地配置", "6   专用运行用户",
+		"v   查看配置", "e   编辑配置", "0/q 返回",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("server config menu missing %q: %q", want, got)
+		}
+	}
+	if strings.Contains(got, "2   查看配置") || strings.Contains(got, "4   编辑配置") {
+		t.Fatalf("view/edit were not converted to letter shortcuts: %q", got)
+	}
+}
+
+func TestChooseMenuKeyAcceptsShortcutsAndReturnChoices(t *testing.T) {
+	for _, input := range []string{"E\n", "e\n"} {
+		var out bytes.Buffer
+		c := &commandSet{reader: bufio.NewReader(strings.NewReader(input)), out: &out}
+		key, err := c.chooseMenuKey("请选择", []string{"1", "e", "v"}, "", nil)
+		if err != nil || key != "e" {
+			t.Fatalf("input=%q key=%q error=%v", input, key, err)
+		}
+	}
+	for _, back := range []string{"0", "q", "Q", "exit", "EXIT", "返回"} {
+		var out bytes.Buffer
+		c := &commandSet{reader: bufio.NewReader(strings.NewReader(back + "\n")), out: &out}
+		key, err := c.chooseMenuKey("请选择", []string{"1", "e"}, "", nil)
+		if err != nil || key != "" {
+			t.Fatalf("input=%q key=%q error=%v", back, key, err)
+		}
+	}
+	var out bytes.Buffer
+	c := &commandSet{reader: bufio.NewReader(strings.NewReader("x\ne\n")), out: &out}
+	key, err := c.chooseMenuKey("请选择", []string{"1", "e"}, "", nil)
+	if err != nil || key != "e" {
+		t.Fatalf("key=%q error=%v", key, err)
+	}
+	if count := strings.Count(out.String(), "无效选项，请重新输入"); count != 1 {
+		t.Fatalf("invalid hint count=%d output=%q", count, out.String())
+	}
+}
+
 func TestCoreMenuMergesUninstallAndCleanup(t *testing.T) {
 	var out bytes.Buffer
 	c := &commandSet{out: &out}
@@ -205,7 +269,7 @@ func TestCoreMenuMergesUninstallAndCleanup(t *testing.T) {
 	if !strings.Contains(out.String(), "╭─ 当前内核") ||
 		!strings.Contains(out.String(), "Xray-core") ||
 		!strings.Contains(out.String(), "[未安装]") ||
-		!strings.Contains(out.String(), "4   卸载并清理        -- 删除内核和数据，已卸载时仍会清理") ||
+		!strings.Contains(out.String(), "4   卸载并清理            -- 删除内核和数据，已卸载时仍会清理") ||
 		strings.Contains(out.String(), "5   ") {
 		t.Fatalf("menu did not merge uninstall and cleanup: %q", out.String())
 	}
@@ -222,15 +286,15 @@ func TestServiceManagementIsNestedUnderServerConfig(t *testing.T) {
 
 	var serverOut bytes.Buffer
 	c := &commandSet{
-		reader: bufio.NewReader(strings.NewReader("6\n0\n0\n")),
+		reader: bufio.NewReader(strings.NewReader("3\n0\n0\n")),
 		out:    &serverOut,
 	}
 	if err := c.serverConfigMenu(context.Background(), domain.CoreXray); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"5   日志级别", "显示当前 JSON", "调整内核日志详细程度",
-		"6   服务管理", "7   中转与落地配置", "8   专用运行用户",
+		"4   日志级别", "显示当前 JSON", "调整内核日志详细程度",
+		"3   服务管理", "5   中转与落地配置", "6   专用运行用户",
 		"ProxyForge  ›  xray  ›  服务端配置  ›  服务管理",
 	} {
 		if !strings.Contains(serverOut.String(), want) {
@@ -247,14 +311,14 @@ func TestLinkManagementIsDirectlyUnderServerConfig(t *testing.T) {
 	var out bytes.Buffer
 	c := &commandSet{
 		app:    &app.App{Store: store},
-		reader: bufio.NewReader(strings.NewReader("7\n0\n0\n")),
+		reader: bufio.NewReader(strings.NewReader("5\n0\n0\n")),
 		out:    &out,
 	}
 	if err := c.serverConfigMenu(context.Background(), domain.CoreXray); err != nil {
 		t.Fatal(err)
 	}
 	got := out.String()
-	if !strings.Contains(got, "7   中转与落地配置") || !strings.Contains(got, "ProxyForge  ›  xray  ›  中转与落地线路") {
+	if !strings.Contains(got, "5   中转与落地配置") || !strings.Contains(got, "ProxyForge  ›  xray  ›  中转与落地线路") {
 		t.Fatalf("direct link management entry missing: %q", got)
 	}
 
@@ -365,7 +429,7 @@ func TestMenuChoicesAlignAndSeparateDescriptions(t *testing.T) {
 	c.printMenuChoice("1", "生成/更新配置（完整覆盖现有配置，不合并原配置）")
 	c.printMenuChoice("2", "查看配置")
 	c.printMenuChoice("0/q", "返回")
-	want := "  1   生成/更新配置     -- 完整覆盖现有配置，不合并原配置\n" +
+	want := "  1   生成/更新配置         -- 完整覆盖现有配置，不合并原配置\n" +
 		"  2   查看配置\n" +
 		"  0/q 返回\n"
 	if got := out.String(); got != want {
@@ -419,7 +483,7 @@ func TestCoreMenuReturnsDirectlyFromInstallPage(t *testing.T) {
 				if err := c.coreMenu(context.Background(), core); err != nil {
 					t.Fatalf("return consumed input intended for the parent menu: %v", err)
 				}
-				if strings.Contains(out.String(), "按 Enter 返回菜单") || strings.Contains(out.String(), "已取消安装/升级") {
+				if strings.Contains(out.String(), "按回车返回菜单") || strings.Contains(out.String(), "已取消安装/升级") {
 					t.Fatalf("return unexpectedly paused or reported a cancellation: %q", out.String())
 				}
 				if strings.Count(out.String(), "安装/升级") != 2 {
@@ -469,8 +533,8 @@ func TestSelectCoreAcceptsQToExit(t *testing.T) {
 	if selected || core != "" {
 		t.Fatalf("core=%q selected=%v, want exit", core, selected)
 	}
-	if !strings.Contains(out.String(), "  1   Xray-core           [未安装]") ||
-		!strings.Contains(out.String(), "  2   sing-box            [未安装]") ||
+	if !strings.Contains(out.String(), "  1   Xray-core         [未安装]") ||
+		!strings.Contains(out.String(), "  2   sing-box          [未安装]") ||
 		!strings.Contains(out.String(), "  3   清理全部卸载残留") ||
 		!strings.Contains(out.String(), "  0/q 退出") ||
 		!strings.Contains(out.String(), "❯ 请选择 [1]：") {
@@ -499,10 +563,10 @@ func TestSelectCoreShowsInstallStatus(t *testing.T) {
 	if _, _, err := c.selectCore(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "  1   Xray-core           [已安装]") {
+	if !strings.Contains(out.String(), "  1   Xray-core         [已安装]") {
 		t.Fatalf("installed xray status missing: %q", out.String())
 	}
-	if !strings.Contains(out.String(), "  2   sing-box            [未安装]") {
+	if !strings.Contains(out.String(), "  2   sing-box          [未安装]") {
 		t.Fatalf("missing sing-box status: %q", out.String())
 	}
 	if strings.Contains(out.String(), "Xray（Docker）") {

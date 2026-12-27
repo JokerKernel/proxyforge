@@ -94,7 +94,7 @@ func TestAccessMenuPerRecordPortsAndInvalidBatch(t *testing.T) {
 	for _, core := range []string{domain.CoreXray, domain.CoreSingBox} {
 		t.Run(core, func(t *testing.T) {
 			c, _ := accessCLI(t, core)
-			c.reader = bufio.NewReader(strings.NewReader("2\n1\na.example.com 192.168.1.1\n1\n443.80\n8000-8050,8040-8100\n1\n0\n0\n"))
+			c.reader = bufio.NewReader(strings.NewReader("2\n1\na.example.com 192.168.1.1\n1\n443.80\n8000-8050,8040-8100\ny\n0\n0\n"))
 			if err := c.accessPolicyMenu(context.Background(), core); err != nil {
 				t.Fatal(err)
 			}

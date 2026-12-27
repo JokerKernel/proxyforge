@@ -92,7 +92,7 @@ func TestAccessBatchMenuAndCommandsApplyMixedTargetsOnce(t *testing.T) {
 							if exact {
 								match = "2"
 							}
-							c.reader = bufio.NewReader(strings.NewReader(choice + "\n1\n" + input + "\n" + match + "\n\n\n\n1\n0\n0\n"))
+							c.reader = bufio.NewReader(strings.NewReader(choice + "\n1\n" + input + "\n" + match + "\n\n\n\ny\n0\n0\n"))
 							if err := c.accessPolicyMenu(context.Background(), core); err != nil {
 								t.Fatal(err)
 							}

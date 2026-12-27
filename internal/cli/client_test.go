@@ -157,7 +157,7 @@ func TestClientMenuReturnsOneLevelAndKeepsOutputInItsOptions(t *testing.T) {
 				if !strings.Contains(got, "中转节点 second 的 Clash YAML 配置") || !strings.Contains(got, secondUUID) || !strings.Contains(got, mainUUID) || strings.Contains(got, firstUUID) {
 					t.Fatalf("return skipped options or exported the wrong user: %s", got)
 				}
-				if strings.Count(got, "按 Enter 返回菜单") != 2 || strings.Contains(got, "操作失败") {
+				if strings.Count(got, "按回车返回菜单") != 2 || strings.Contains(got, "操作失败") {
 					t.Fatalf("back unexpectedly paused or export failed: %s", got)
 				}
 			})

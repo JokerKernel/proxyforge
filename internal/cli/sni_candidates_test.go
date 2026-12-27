@@ -31,7 +31,7 @@ func TestRetestSNICandidatesCanRunAgainWithoutChangingState(t *testing.T) {
 	var out bytes.Buffer
 	c := &commandSet{
 		app:    &app.App{Store: store},
-		reader: bufio.NewReader(strings.NewReader("1\n0\n")),
+		reader: bufio.NewReader(strings.NewReader("r\n0\n")),
 		out:    &out,
 		probeSNI: func(_ context.Context, candidates []string, server string, limit int) ([]app.SNICandidate, error) {
 			probeCalls++
@@ -85,10 +85,6 @@ func TestParseSNIPageInputJumpsAndSelects(t *testing.T) {
 	if !ok || action != sniPageActionGoto || index != 2 {
 		t.Fatalf("p3 action=%s index=%d ok=%v", action, index, ok)
 	}
-	action, index, ok = parseSNIPageInput("G", 25, 0, 3, opts)
-	if !ok || action != sniPageActionGoto || index != 2 {
-		t.Fatalf("G action=%s index=%d ok=%v", action, index, ok)
-	}
 	if _, _, ok = parseSNIPageInput("21", 25, 0, 2, opts); ok {
 		t.Fatal("rank 21 on page 1 should not select")
 	}
@@ -103,13 +99,23 @@ func TestParseSNIPageInputJumpsAndSelects(t *testing.T) {
 	if _, _, ok = parseSNIPageInput("p", 25, 0, 3, opts); ok {
 		t.Fatal("p on first page should be invalid")
 	}
-	action, _, ok = parseSNIPageInput("v", 25, 0, 2, opts)
+	action, _, ok = parseSNIPageInput("t", 25, 0, 2, opts)
 	if !ok || action != sniPageActionSortToggle {
-		t.Fatalf("v action=%s ok=%v", action, ok)
+		t.Fatalf("t action=%s ok=%v", action, ok)
 	}
-	action, _, ok = parseSNIPageInput("v6", 25, 0, 2, opts)
+	action, _, ok = parseSNIPageInput("t6", 25, 0, 2, opts)
 	if !ok || action != sniPageActionSortIPv6 {
-		t.Fatalf("v6 action=%s ok=%v", action, ok)
+		t.Fatalf("t6 action=%s ok=%v", action, ok)
+	}
+	action, _, ok = parseSNIPageInput("e", 25, 0, 2, opts)
+	if !ok || action != sniPageActionManual {
+		t.Fatalf("e action=%s ok=%v", action, ok)
+	}
+	for _, back := range []string{"0", "q", "exit", "返回"} {
+		action, _, ok = parseSNIPageInput(back, 25, 0, 2, opts)
+		if !ok || action != sniPageActionCancel {
+			t.Fatalf("%s action=%s ok=%v", back, action, ok)
+		}
 	}
 }
 
@@ -126,7 +132,7 @@ func TestReadSNIPageChoiceKeepsSingleInvalidHint(t *testing.T) {
 	if action != sniPageActionSelect || index != 2 {
 		t.Fatalf("action=%s index=%d", action, index)
 	}
-	if count := strings.Count(out.String(), "无效选择，请按提示输入。"); count != 1 {
+	if count := strings.Count(out.String(), "无效选项，请重新输入"); count != 1 {
 		t.Fatalf("invalid hint count=%d output=%q", count, out.String())
 	}
 }
@@ -134,7 +140,7 @@ func TestReadSNIPageChoiceKeepsSingleInvalidHint(t *testing.T) {
 func TestAskManualSNIKeepsSingleEmptyHint(t *testing.T) {
 	var out bytes.Buffer
 	c := &commandSet{
-		reader: bufio.NewReader(strings.NewReader("\n\nexample.com\n1\n")),
+		reader: bufio.NewReader(strings.NewReader("\n\nexample.com\ny\n")),
 		out:    &out,
 		probeSNI: func(context.Context, []string, string, int) ([]app.SNICandidate, error) {
 			return []app.SNICandidate{{Domain: "example.com", Latency: time.Millisecond}}, nil
@@ -152,41 +158,43 @@ func TestAskManualSNIKeepsSingleEmptyHint(t *testing.T) {
 	}
 }
 
-func TestSNIPageControlLinesStayCompact(t *testing.T) {
-	first := sniPageControlLines(0, 3, true, sniPageChoiceOptions{AllowManual: true})
-	if len(first) != 2 {
-		t.Fatalf("first page lines=%d want 2: %q", len(first), first)
+func TestSNIPageControlsUseSharedShortcutConventions(t *testing.T) {
+	var out bytes.Buffer
+	c := &commandSet{out: &out}
+	c.printSNIPageControls(0, 3, true, sniPageChoiceOptions{AllowManual: true})
+	got := out.String()
+	for _, want := range []string{"翻页与排序", "n   下一页", "pN  跳页", "t   切换排序", "IPv4 延迟排序", "快捷操作", "e   手动输入", "0/q 返回"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("first page controls missing %q: %q", want, got)
+		}
 	}
-	if !strings.Contains(first[0], "v IPv6排序") ||
-		!strings.Contains(first[0], "n 下一页") ||
-		!strings.Contains(first[0], "g/G 首/末页") ||
-		!strings.Contains(first[0], "pN 跳页") ||
-		strings.Contains(first[0], "上一页") {
-		t.Fatalf("first page nav=%q", first[0])
-	}
-	if first[1] != "  m 手动输入  ·  0/q 返回" {
-		t.Fatalf("first page actions=%q", first[1])
+	if strings.Contains(got, "上一页") || strings.Contains(got, "r   重新测试") {
+		t.Fatalf("first page controls unexpectedly include previous/retest: %q", got)
 	}
 
-	last := sniPageControlLines(2, 3, false, sniPageChoiceOptions{AllowManual: true})
-	if strings.Contains(last[0], "下一页") || !strings.Contains(last[0], "p 上一页") || !strings.Contains(last[0], "v IPv4排序") {
-		t.Fatalf("last page nav=%q", last[0])
+	out.Reset()
+	c.printSNIPageControls(2, 3, false, sniPageChoiceOptions{AllowManual: true})
+	got = out.String()
+	if strings.Contains(got, "下一页") || !strings.Contains(got, "p   上一页") || !strings.Contains(got, "IPv6 延迟排序") {
+		t.Fatalf("last page controls=%q", got)
 	}
 
-	retest := sniPageControlLines(0, 1, true, sniPageChoiceOptions{AllowRetest: true, AllowBack: true})
-	if len(retest) != 2 ||
-		!strings.Contains(retest[0], "1 重新测试") ||
-		!strings.Contains(retest[0], "v IPv6排序") ||
-		strings.Contains(retest[0], "下一页") ||
-		retest[1] != "  0/q 返回" {
-		t.Fatalf("retest controls=%q", retest)
+	out.Reset()
+	c.printSNIPageControls(0, 1, true, sniPageChoiceOptions{AllowRetest: true, AllowBack: true})
+	got = out.String()
+	for _, want := range []string{"排序", "t   切换排序", "快捷操作", "r   重新测试", "0/q 返回"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("retest controls missing %q: %q", want, got)
+		}
+	}
+	if strings.Contains(got, "下一页") || strings.Contains(got, "e   手动输入") {
+		t.Fatalf("retest controls unexpectedly include manual/next: %q", got)
 	}
 }
-
 func TestSelectSNICandidateCanSwitchIPv6Sort(t *testing.T) {
 	var out bytes.Buffer
 	c := &commandSet{
-		reader: bufio.NewReader(strings.NewReader("v\n1\n")),
+		reader: bufio.NewReader(strings.NewReader("t\n1\n")),
 		out:    &out,
 		probeSNI: func(context.Context, []string, string, int) ([]app.SNICandidate, error) {
 			return []app.SNICandidate{
@@ -265,7 +273,7 @@ func TestSelectSNICandidateProbesManualOtherDomain(t *testing.T) {
 	var out bytes.Buffer
 	probeCalls := 0
 	c := &commandSet{
-		reader: bufio.NewReader(strings.NewReader("m\nother.example.com\nyes\n")),
+		reader: bufio.NewReader(strings.NewReader("e\nother.example.com\nyes\n")),
 		out:    &out,
 		probeSNI: func(_ context.Context, candidates []string, _ string, limit int) ([]app.SNICandidate, error) {
 			probeCalls++
