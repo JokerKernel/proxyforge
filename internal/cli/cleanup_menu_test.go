@@ -50,12 +50,12 @@ func TestMainMenuCleanupAllConfirmationAndInstalledCoreProtection(t *testing.T) 
 		name, sequence, remainingCore string
 		cleaned                       bool
 	}{
-		{name: "cancel-zero", sequence: "3\n0\n2\n"},
-		{name: "cancel-q", sequence: "3\nq\n2\n"},
-		{name: "cancel-Q", sequence: "3\nQ\n2\n"},
-		{name: "confirmed", sequence: "3\ny\n\n2\n", cleaned: true},
-		{name: "xray-still-installed", sequence: "3\ny\n\n2\n", remainingCore: domain.CoreXray},
-		{name: "singbox-still-installed", sequence: "3\ny\n\n2\n", remainingCore: domain.CoreSingBox},
+		{name: "cancel-zero", sequence: "c\n0\n2\n"},
+		{name: "cancel-q", sequence: "c\nq\n2\n"},
+		{name: "cancel-Q", sequence: "c\nQ\n2\n"},
+		{name: "confirmed", sequence: "c\ny\n\n2\n", cleaned: true},
+		{name: "xray-still-installed", sequence: "c\ny\n\n2\n", remainingCore: domain.CoreXray},
+		{name: "singbox-still-installed", sequence: "c\ny\n\n2\n", remainingCore: domain.CoreSingBox},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			layout := system.Layout{Root: t.TempDir()}

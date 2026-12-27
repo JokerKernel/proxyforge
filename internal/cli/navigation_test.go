@@ -29,7 +29,7 @@ func TestMenusReturnToImmediateParentWithoutExtraPause(t *testing.T) {
 		{name: "install confirmation", choices: "1 1 BACK BACK BACK"},
 		{name: "install channel", choices: "1 2 BACK BACK BACK"},
 		{name: "install version", choices: "1 3 BACK BACK BACK"},
-		{name: "uninstall confirmation", choices: "4 BACK BACK"},
+		{name: "uninstall confirmation", choices: "u BACK BACK"},
 		{name: "server view", choices: "2 v ENTER BACK BACK", pauses: 1},
 		{name: "log confirmation", choices: "2 4 LOG_OTHER BACK BACK BACK BACK"},
 		{name: "log result", choices: "2 4 LOG_CURRENT ENTER BACK BACK BACK", pauses: 1},

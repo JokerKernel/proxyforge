@@ -202,12 +202,12 @@ func TestCoreMenuAddsCategorySections(t *testing.T) {
 	var out bytes.Buffer
 	(&commandSet{out: &out}).printCoreMenu(context.Background(), domain.CoreXray)
 	got := out.String()
-	commonAt, maintenanceAt := strings.Index(got, "常用"), strings.Index(got, "维护")
-	uninstallAt := strings.Index(got, "4   卸载并清理")
-	if commonAt < 0 || maintenanceAt < 0 || commonAt >= uninstallAt || maintenanceAt >= uninstallAt {
+	commonAt, shortcutsAt := strings.Index(got, "常用"), strings.Index(got, "快捷操作")
+	uninstallAt := strings.Index(got, "u   卸载并清理")
+	if commonAt < 0 || shortcutsAt < 0 || commonAt >= uninstallAt || shortcutsAt >= uninstallAt {
 		t.Fatalf("core menu categories are missing or misplaced: %q", got)
 	}
-	if !strings.Contains(got, "4   卸载并清理            --") || !strings.Contains(got, "  0/q 返回") {
+	if !strings.Contains(got, "u   卸载并清理            --") || !strings.Contains(got, "  0/q 返回") {
 		t.Fatalf("core menu layout=%q", got)
 	}
 }
@@ -269,8 +269,8 @@ func TestCoreMenuMergesUninstallAndCleanup(t *testing.T) {
 	if !strings.Contains(out.String(), "╭─ 当前内核") ||
 		!strings.Contains(out.String(), "Xray-core") ||
 		!strings.Contains(out.String(), "[未安装]") ||
-		!strings.Contains(out.String(), "4   卸载并清理            -- 删除内核和数据，已卸载时仍会清理") ||
-		strings.Contains(out.String(), "5   ") {
+		!strings.Contains(out.String(), "u   卸载并清理            -- 删除内核和数据，已卸载时仍会清理") ||
+		strings.Contains(out.String(), "4   卸载并清理") {
 		t.Fatalf("menu did not merge uninstall and cleanup: %q", out.String())
 	}
 }
@@ -535,7 +535,7 @@ func TestSelectCoreAcceptsQToExit(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "  1   Xray-core         [未安装]") ||
 		!strings.Contains(out.String(), "  2   sing-box          [未安装]") ||
-		!strings.Contains(out.String(), "  3   清理全部卸载残留") ||
+		!strings.Contains(out.String(), "c   清理全部卸载残留") ||
 		!strings.Contains(out.String(), "  0/q 退出") ||
 		!strings.Contains(out.String(), "❯ 请选择 [1]：") {
 		t.Fatalf("menu style output=%q", out.String())

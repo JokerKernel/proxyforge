@@ -50,27 +50,27 @@ func (c *commandSet) coreMenu(ctx context.Context, core string) error {
 	}
 	for {
 		draw()
-		choice, err := c.chooseMenuNumber("请选择", 0, 4, -1, draw)
+		choice, err := c.chooseMenuKey("请选择", []string{"1", "2", "3", "u"}, "", draw)
 		if err != nil {
 			return err
 		}
-		if choice == 0 {
+		if choice == "" {
 			return nil
 		}
 
 		c.clearScreen()
 		shouldPause := true
 		switch choice {
-		case 1:
+		case "1":
 			shouldPause = false
 			err = c.installMenu(ctx, core)
-		case 2:
+		case "2":
 			shouldPause = false
 			err = c.serverConfigMenu(ctx, core)
-		case 3:
+		case "3":
 			shouldPause = false
 			err = c.clientMenu(ctx, core)
-		case 4:
+		case "u":
 			var confirmed bool
 			confirmed, err = c.confirmUninstall(core)
 			if err == nil && confirmed {
@@ -317,22 +317,22 @@ func (c *commandSet) selectCore(ctx context.Context) (string, bool, error) {
 		c.printMenuStatusChoice("1", "Xray-core", c.coreInstalled(ctx, domain.CoreXray))
 		c.printMenuStatusChoice("2", "sing-box", c.coreInstalled(ctx, domain.CoreSingBox))
 		fmt.Fprintln(c.out)
-		c.printMenuSection("维护")
-		c.printMenuChoice("3", "清理全部卸载残留（两个原生内核均已卸载后使用）")
+		c.printMenuSection("快捷操作")
+		c.printMenuShortcut("c", "清理全部卸载残留（两个原生内核均已卸载后使用）")
 		c.printMenuExit("退出（Ctrl+C）")
 	}
 	for {
 		draw()
-		choice, err := c.chooseMenuNumber("请选择", 0, 3, 1, draw)
+		choice, err := c.chooseMenuKey("请选择", []string{"1", "2", "c"}, "1", draw)
 		if err != nil {
 			return "", false, err
 		}
 		switch choice {
-		case 1:
+		case "1":
 			return domain.CoreXray, true, nil
-		case 2:
+		case "2":
 			return domain.CoreSingBox, true, nil
-		case 3:
+		case "c":
 			confirmed, err := c.confirmCleanup("all")
 			if errors.Is(err, errReturnToMenu) || (err == nil && !confirmed) {
 				continue
@@ -365,8 +365,8 @@ func (c *commandSet) printCoreMenu(ctx context.Context, core string) {
 	c.printMenuChoice("2", "服务端配置（生成、修改、查看与服务管理）")
 	c.printMenuChoice("3", "客户端配置（显示普通节点或中转节点配置）")
 	fmt.Fprintln(c.out)
-	c.printMenuSection("维护")
-	c.printMenuChoice("4", "卸载并清理（删除内核和数据，已卸载时仍会清理）")
+	c.printMenuSection("快捷操作")
+	c.printMenuShortcut("u", "卸载并清理（删除内核和数据，已卸载时仍会清理）")
 	c.printMenuExit("返回")
 }
 
