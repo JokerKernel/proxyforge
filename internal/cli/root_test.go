@@ -27,26 +27,28 @@ func TestStableCommandTree(t *testing.T) {
 }
 
 func TestVersionOutputIsDetailedAndSkipsRootCheck(t *testing.T) {
-	rootChecked := false
-	root := newCommand(
-		"v1.2.3\ncommit: 0123456789abcdef0123456789abcdef01234567\nbuild date: 2026-08-08T12:00:00Z\ngo: go1.25.0\nplatform: linux/amd64",
-		func() error {
-			rootChecked = true
-			return errors.New("root check should not run")
-		},
-	)
-	var out bytes.Buffer
-	root.SetOut(&out)
-	root.SetArgs([]string{"-v"})
-	if err := root.Execute(); err != nil {
-		t.Fatal(err)
+	const version = "v1.2.3\ncommit: 0123456789abcdef0123456789abcdef01234567\nbuild date: 2026-08-08T12:00:00Z\ngo: go1.25.0\nplatform: linux/amd64"
+	for _, arg := range []string{"--version", "-version", "version"} {
+		t.Run(arg, func(t *testing.T) {
+			root := newCommand(version, func() error {
+				t.Fatal("root check should not run")
+				return nil
+			})
+			var out bytes.Buffer
+			root.SetOut(&out)
+			if _, err := Execute(root, []string{arg}); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := out.String(), "proxyforge "+version+"\n"; got != want {
+				t.Fatalf("version output = %q, want %q", got, want)
+			}
+		})
 	}
-	if rootChecked {
-		t.Fatal("root check ran for -v")
-	}
-	want := "proxyforge v1.2.3\ncommit: 0123456789abcdef0123456789abcdef01234567\nbuild date: 2026-08-08T12:00:00Z\ngo: go1.25.0\nplatform: linux/amd64\n"
-	if got := out.String(); got != want {
-		t.Fatalf("version output = %q, want %q", got, want)
+}
+
+func TestRejectShortVersionFlag(t *testing.T) {
+	if _, err := Execute(New("test"), []string{"-v"}); err == nil {
+		t.Fatal("unexpectedly accepted -v")
 	}
 }
 

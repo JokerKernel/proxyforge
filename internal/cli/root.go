@@ -39,6 +39,15 @@ type commandSet struct {
 	discardBurst     bool
 }
 
+// Execute normalizes standalone -version before Cobra parses shorthand flags.
+func Execute(root *cobra.Command, args []string) (*cobra.Command, error) {
+	if len(args) == 1 && args[0] == "-version" {
+		args = []string{"--version"}
+	}
+	root.SetArgs(args)
+	return root.ExecuteC()
+}
+
 func New(version string) *cobra.Command {
 	return newCommand(version, app.RequireRoot)
 }
@@ -66,6 +75,9 @@ func newCommand(version string, rootCheck func() error) *cobra.Command {
 		Use: "proxyforge", Short: "Linux 双内核 VLESS + REALITY/TLS + Vision 管理器", Version: version,
 		SilenceUsage: true, SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			if cmd.Name() == "version" {
+				return nil
+			}
 			if cmd.Name() == "update" {
 				if err := rootCheck(); err != nil {
 					return fmt.Errorf("更新需要 root 权限，请使用 sudo proxyforge update: %w", err)
@@ -80,6 +92,13 @@ func newCommand(version string, rootCheck func() error) *cobra.Command {
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	root.SetIn(os.Stdin)
+	root.Flags().Bool("version", false, "查看 ProxyForge 版本和构建信息（也可用 -version）")
+	root.AddCommand(&cobra.Command{
+		Use: "version", Short: "查看 ProxyForge 版本和构建信息", Args: cobra.NoArgs,
+		Run: func(cmd *cobra.Command, _ []string) {
+			cmd.Println(root.Name(), root.Version)
+		},
+	})
 	root.SetVersionTemplate("{{.Name}} {{.Version}}\n")
 	root.PersistentFlags().BoolVarP(&c.yes, "yes", "y", false, "非交互确认（内核管理脚本仍必须提供 SHA-256）")
 	root.AddCommand(c.installCommand(), c.updateCommand(), c.uninstallCommand(), c.cleanupCommand(), c.configCommand(), c.serviceCommand())

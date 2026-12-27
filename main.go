@@ -10,7 +10,7 @@ import (
 )
 
 func main() {
-	if cmd, err := cli.New(version.String()).ExecuteC(); err != nil {
+	if cmd, err := cli.Execute(cli.New(version.String()), os.Args[1:]); err != nil {
 		if cmd != nil && cmd.Name() == "update" {
 			prefix := "[错误]"
 			if system.TerminalColorEnabled(os.Stderr) {

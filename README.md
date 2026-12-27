@@ -25,7 +25,7 @@ Docker 代理管理已分离为独立项目 **ProxyDock**，使用 `proxydock` �
 | 系统 | Debian、Ubuntu、RHEL、CentOS、Rocky Linux、AlmaLinux、Fedora |
 | 架构 | amd64（x86_64）、arm64（aarch64） |
 | 原生服务管理 | systemd，PID 1 必须为 systemd |
-| 权限 | 除 `--help` 和 `--version` 外，所有操作需要 root |
+| 权限 | 除帮助和版本查询外，所有操作需要 root |
 
 ## 快速开始
 
@@ -76,7 +76,7 @@ Xray 26.12.22 起，ProxyForge 新生成的配置使用 Freedom 的 `firewall` �
 | --- | --- |
 | `sudo proxyforge` | 进入中文交互菜单 |
 | `proxyforge --help` | 查看命令帮助 |
-| `proxyforge --version` | 查看程序版本 |
+| `proxyforge --version`、`proxyforge -version`、`proxyforge version` | 查看程序版本和构建信息 |
 | `sudo proxyforge update` | 更新 ProxyForge 程序 |
 | `sudo proxyforge uninstall` | 卸载 ProxyForge 程序 |
 
